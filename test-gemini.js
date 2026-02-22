@@ -1,4 +1,4 @@
-const apiKey = 'AIzaSyCKz2Mg8GEsT8A9Z60d7Y29ZhB49qz25y0';
+const apiKey = process.env.GEMINI_API_KEY;
 const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + apiKey;
 const prompt = `You are a certified personal trainer.
 
