@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Platform, Image } from 'react-native';
 import { useLocalSearchParams, Link, Stack, useRouter } from 'expo-router';
 import { useWorkout } from '../../context/WorkoutContext';
 import { DAY_FOCUS, Exercise } from '../types';
@@ -84,25 +84,25 @@ export default function DayDetailScreen() {
           data={exercises}
           keyExtractor={(item) => item.id.toString()}
           renderItem={({ item, index }) => (
-            <View style={styles.card}>
+            <View style={styles.cardContainer}>
               <Link href={`/exercise/${item.id}`} asChild>
-                <TouchableOpacity style={styles.cardContent} activeOpacity={0.7}>
+                <TouchableOpacity style={styles.listCardPressable} activeOpacity={0.8}>
+                  {item.image_url || item.supabase_gif_path ? (
+                    <Image 
+                      source={{ uri: item.image_url || item.supabase_gif_path }} 
+                      style={styles.cardImage} 
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={[styles.cardImage, styles.placeholderImage]}>
+                       <Text style={styles.placeholderText}>No Image</Text>
+                    </View>
+                  )}
+                  <View style={styles.listCardOverlay}>
+                    <Text style={styles.listCardNameOverlay}>{item.name}</Text>
+                  </View>
                   <View style={styles.indexContainer}>
                     <Text style={styles.indexText}>{index + 1}</Text>
-                  </View>
-                  <View style={styles.info}>
-                    <Text style={styles.exerciseName}>{item.name}</Text>
-                    <Text style={styles.exerciseSets}>{item.sets}</Text>
-                    <View style={styles.tagRow}>
-                      {item.tags.slice(0, 3).map((tag) => (
-                        <View key={tag} style={styles.tag}>
-                          <Text style={styles.tagText}>{tag}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                  <View style={styles.arrowContainer}>
-                     <Text style={styles.arrow}>→</Text>
                   </View>
                 </TouchableOpacity>
               </Link>
@@ -195,78 +195,70 @@ const styles = StyleSheet.create({
     paddingTop: 0,
     gap: 12,
   },
-  card: {
+  cardContainer: {
     backgroundColor: '#fff',
-    borderRadius: 16,
-    marginBottom: 0,
+    borderRadius: 12,
+    marginBottom: 20,
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
     elevation: 2,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.03)',
+    borderColor: '#e8e8e8',
     position: 'relative',
-    overflow: 'hidden',
   },
-  cardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    paddingRight: 40, // Space for remove button
+  listCardPressable: {
+    height: 200,
+    position: 'relative',
   },
-  indexContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    backgroundColor: '#f8f9fa',
+  cardImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
+  },
+  placeholderImage: {
+    backgroundColor: '#f5f5f5',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
   },
-  indexText: {
+  placeholderText: {
     color: '#999',
-    fontWeight: 'bold',
-    fontSize: 14,
-  },
-  info: {
-    flex: 1,
-  },
-  exerciseName: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#333',
-    marginBottom: 4,
   },
-  exerciseSets: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 6,
+  listCardOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
   },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tag: {
-    backgroundColor: '#f4511e10',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  tagText: {
-    fontSize: 11,
-    color: '#f4511e',
+  listCardNameOverlay: {
+    fontSize: 18,
     fontWeight: '600',
+    color: '#fff',
+    textAlign: 'center',
     textTransform: 'capitalize',
   },
-  arrowContainer: {
-    marginLeft: 8,
+  indexContainer: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
   },
-  arrow: {
-    fontSize: 18,
+  indexText: {
+    color: '#333',
     fontWeight: 'bold',
-    color: '#e0e0e0',
+    fontSize: 14,
   },
   removeButton: {
     position: 'absolute',

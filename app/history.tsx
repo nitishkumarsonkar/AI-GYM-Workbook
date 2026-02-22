@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Image } from "react-native";
 import { Stack } from "expo-router";
 import { useAuth } from "../context/AuthContext";
 import { useWorkout } from "../context/WorkoutContext";
@@ -96,36 +96,55 @@ export default function HistoryScreen() {
               })}
             </Text>
             
-            {groupedLogs[date].map((log, idx) => (
-              <View key={`${date}-${idx}`} style={styles.logCard}>
-                <View style={styles.logHeader}>
-                  <Text style={styles.exerciseName}>
-                    {log.exerciseDetails?.name || `Exercise #${log.exercise_id}`}
-                  </Text>
-                  {log.exerciseDetails?.category && (
-                    <Text style={styles.categoryBadge}>
-                      {log.exerciseDetails.category}
-                    </Text>
-                  )}
-                </View>
-                
-                <View style={styles.logDetails}>
-                  <Text style={styles.detailText}>
-                    Sets: {log.sets ?? (log.exerciseDetails?.sets || "-")}
-                  </Text>
-                  {log.reps && (
+            {groupedLogs[date].map((log, idx) => {
+              const imageUrl = log.exerciseDetails?.image_url || log.exerciseDetails?.supabase_gif_path;
+              
+              return (
+                <View key={`${date}-${idx}`} style={styles.logCard}>
+                  <View style={styles.listCardPressable}>
+                    {imageUrl ? (
+                      <Image 
+                        source={{ uri: imageUrl }} 
+                        style={styles.cardImage} 
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.cardImage, styles.placeholderImage]}>
+                         <Text style={styles.placeholderText}>No Image</Text>
+                      </View>
+                    )}
+                    <View style={styles.listCardOverlay}>
+                      <Text style={styles.listCardNameOverlay}>
+                        {log.exerciseDetails?.name || `Exercise #${log.exercise_id}`}
+                      </Text>
+                    </View>
+                    {log.exerciseDetails?.category && (
+                      <View style={styles.categoryBadgeContainer}>
+                        <Text style={styles.categoryBadge}>
+                          {log.exerciseDetails.category}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  
+                  <View style={styles.logDetailsSection}>
                     <Text style={styles.detailText}>
-                      Reps: {log.reps}
+                      Sets: {log.sets ?? (log.exerciseDetails?.sets || "-")}
                     </Text>
-                  )}
-                  {log.intensity && (
-                    <Text style={styles.intensityBadge}>
-                      {log.intensity} intensity
-                    </Text>
-                  )}
+                    {log.reps && (
+                      <Text style={styles.detailText}>
+                        Reps: {log.reps}
+                      </Text>
+                    )}
+                    {log.intensity && (
+                      <Text style={styles.intensityBadge}>
+                        {log.intensity} intensity
+                      </Text>
+                    )}
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ))
       )}
@@ -183,57 +202,88 @@ const styles = StyleSheet.create({
   logCard: {
     backgroundColor: "#fff",
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 10,
+    marginBottom: 16,
+    overflow: 'hidden',
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowRadius: 5,
     elevation: 2,
     borderWidth: 1,
-    borderColor: "#eee",
+    borderColor: "#e8e8e8",
   },
-  logHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
+  listCardPressable: {
+    height: 180,
+    position: 'relative',
   },
-  exerciseName: {
+  cardImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
+  },
+  placeholderImage: {
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  placeholderText: {
+    color: '#999',
     fontSize: 16,
-    fontWeight: "700",
-    color: "#1a1a2e",
-    flex: 1,
+  },
+  listCardOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  listCardNameOverlay: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#fff',
+    textAlign: 'left',
+    textTransform: 'capitalize',
+  },
+  categoryBadgeContainer: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   categoryBadge: {
     fontSize: 12,
     fontWeight: "600",
     color: "#f4511e",
-    backgroundColor: "rgba(244, 81, 30, 0.1)",
+    textTransform: "uppercase",
+  },
+  logDetailsSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 14,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  detailText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: "#555",
+  },
+  intensityBadge: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#4caf50",
+    backgroundColor: "rgba(76, 175, 80, 0.1)",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     overflow: "hidden",
-    textTransform: "uppercase",
-  },
-  logDetails: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  detailText: {
-    fontSize: 14,
-    color: "#555",
-  },
-  intensityBadge: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#4caf50",
-    backgroundColor: "rgba(76, 175, 80, 0.1)",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: "hidden",
+    textTransform: "capitalize",
   }
 });

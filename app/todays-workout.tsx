@@ -8,6 +8,7 @@ import {
   Alert,
   Modal,
   TextInput,
+  Image,
 } from "react-native";
 import { Link, Stack } from "expo-router";
 import { useWorkout } from "../context/WorkoutContext";
@@ -16,7 +17,6 @@ import { useAuth } from "../context/AuthContext";
 import { insertWorkoutLog } from "./services/workoutLogService";
 import { logger } from "../utils/logger";
 
-// Reusing the list card style for consistency
 function ExerciseCardList({
   exercise,
   onLog,
@@ -24,15 +24,26 @@ function ExerciseCardList({
   exercise: Exercise;
   onLog: (exercise: Exercise) => void;
 }) {
+  const imageUrl = exercise.image_url || exercise.supabase_gif_path;
+
   return (
-    <View style={styles.listCard}>
+    <View style={styles.cardContainer}>
       <Link href={`/exercise/${exercise.id}`} asChild>
         <TouchableOpacity style={styles.listCardPressable}>
-          <View style={styles.listCardInfo}>
-            <Text style={styles.listCardName}>{exercise.name}</Text>
-            <Text style={styles.listCardSets}>{exercise.sets}</Text>
+          {imageUrl ? (
+            <Image 
+              source={{ uri: imageUrl }} 
+              style={styles.cardImage} 
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={[styles.cardImage, styles.placeholderImage]}>
+               <Text style={styles.placeholderText}>No Image</Text>
+            </View>
+          )}
+          <View style={styles.listCardOverlay}>
+            <Text style={styles.listCardNameOverlay}>{exercise.name}</Text>
           </View>
-          <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
       </Link>
 
@@ -41,7 +52,7 @@ function ExerciseCardList({
         onPress={() => onLog(exercise)}
         accessibilityRole="button"
       >
-        <Text style={styles.logButtonText}>Log</Text>
+        <Text style={styles.logButtonText}>Log Workout</Text>
       </TouchableOpacity>
     </View>
   );
@@ -261,47 +272,64 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#999",
   },
-  listCard: {
+  cardContainer: {
+    marginBottom: 20,
+    backgroundColor: '#fff',
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#e8e8e8",
+    overflow: 'hidden',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 2,
   },
   listCardPressable: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: "#e8e8e8",
+    height: 200,
+    position: 'relative',
   },
-  listCardInfo: {
-    flex: 1,
+  cardImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
   },
-  listCardName: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 2,
+  placeholderImage: {
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  listCardSets: {
-    fontSize: 12,
-    color: "#888",
+  placeholderText: {
+    color: '#999',
+    fontSize: 16,
   },
-  arrow: {
-    fontSize: 22,
-    color: "#ccc",
-    marginLeft: 8,
+  listCardOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  listCardNameOverlay: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#fff',
+    textAlign: 'center',
+    textTransform: 'capitalize',
   },
   logButton: {
-    marginTop: 10,
-    backgroundColor: "#f4511e",
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 14,
+    backgroundColor: '#fff',
     alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
   },
   logButtonText: {
-    color: "#fff",
-    fontWeight: "800",
-    fontSize: 13,
+    color: "#f4511e",
+    fontWeight: "700",
+    fontSize: 15,
   },
 
   modalBackdrop: {

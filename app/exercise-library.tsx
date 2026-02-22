@@ -8,6 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Image,
 } from 'react-native';
 import { Link, Stack, useRouter } from 'expo-router';
 import { useWorkout } from '../context/WorkoutContext';
@@ -21,14 +22,25 @@ import { logger } from '../utils/logger';
 
 // Exercise Card Component
 function ExerciseCardList({ exercise }) {
+  const imageUrl = exercise.image_url || exercise.supabase_gif_path;
+
   return (
     <Link href={`/exercise/${exercise.id}`} asChild>
       <TouchableOpacity style={styles.listCard}>
-        <View style={styles.listCardInfo}>
-          <Text style={styles.listCardName}>{exercise.name}</Text>
-          <Text style={styles.listCardSets}>{exercise.sets}</Text>
+        {imageUrl ? (
+          <Image 
+            source={{ uri: imageUrl }} 
+            style={styles.cardImage} 
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={[styles.cardImage, styles.placeholderImage]}>
+             <Text style={styles.placeholderText}>No Image</Text>
+          </View>
+        )}
+        <View style={styles.listCardOverlay}>
+          <Text style={styles.listCardNameOverlay}>{exercise.name}</Text>
         </View>
-        <Text style={styles.arrow}>›</Text>
       </TouchableOpacity>
     </Link>
   );
@@ -43,15 +55,32 @@ function SearchExerciseCard({
   onPress: () => void;
   opening: boolean;
 }) {
+  const imageUrl = exercise.imageUrl || exercise.gifUrl;
+
   return (
     <TouchableOpacity style={styles.listCard} onPress={onPress} disabled={opening}>
-      <View style={styles.listCardInfo}>
-        <Text style={styles.listCardName}>{exercise.name}</Text>
-        <Text style={styles.listCardSets}>
+      {imageUrl ? (
+        <Image 
+          source={{ uri: imageUrl }} 
+          style={styles.cardImage} 
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[styles.cardImage, styles.placeholderImage]}>
+           <Text style={styles.placeholderText}>No Image</Text>
+        </View>
+      )}
+      <View style={styles.listCardOverlay}>
+        <Text style={styles.listCardNameOverlay}>{exercise.name}</Text>
+        <Text style={styles.listCardSetsOverlay}>
           {[exercise.bodyPart, exercise.target].filter(Boolean).join(' • ') || 'ExerciseDB result'}
         </Text>
       </View>
-      {opening ? <ActivityIndicator color="#f4511e" /> : <Text style={styles.arrow}>›</Text>}
+      {opening ? (
+        <View style={styles.openingOverlay}>
+          <ActivityIndicator color="#f4511e" />
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 }
@@ -382,30 +411,56 @@ const styles = StyleSheet.create({
   listCard: {
     backgroundColor: '#fff',
     borderRadius: 10,
-    padding: 14,
-    marginBottom: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    marginBottom: 16,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#e8e8e8',
+    height: 200,
+    position: 'relative',
   },
-  listCardInfo: {
-    flex: 1,
+  cardImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
   },
-  listCardName: {
-    fontSize: 15,
+  placeholderImage: {
+    backgroundColor: '#f5f5f5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  placeholderText: {
+    color: '#999',
+    fontSize: 16,
+  },
+  listCardOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  listCardNameOverlay: {
+    fontSize: 18,
     fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
+    color: '#fff',
+    textAlign: 'center',
+    textTransform: 'capitalize',
   },
-  listCardSets: {
+  listCardSetsOverlay: {
     fontSize: 12,
-    color: '#888',
+    color: '#ddd',
+    textAlign: 'center',
+    marginTop: 2,
+    textTransform: 'capitalize',
   },
-  arrow: {
-    fontSize: 22,
-    color: '#ccc',
-    marginLeft: 8,
+  openingOverlay: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderRadius: 20,
+    padding: 6,
   },
 });
