@@ -47,6 +47,14 @@ export type GoalRecommendation = {
     rationale?: string;
 };
 
+export interface RecommendationContextPayload {
+    goal: GoalType;
+    count?: number;
+    fitnessLevel?: FitnessLevel;
+    bio?: string;
+    recentWorkouts?: string[]; // Simplified string like "Monday: Squats (High intensity)"
+}
+
 export type DayPlan = {
     [dayName: string]: number[]; // exercise IDs
 };

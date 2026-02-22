@@ -31,6 +31,9 @@ type GoalRecommendation = {
 type RequestBody = {
   goal?: GoalType;
   count?: number;
+  fitnessLevel?: string;
+  bio?: string;
+  recentWorkouts?: string[];
 };
 
 const corsHeaders = {
@@ -116,7 +119,7 @@ async function callGemini(params: { apiKey: string; prompt: string }) {
 
   // Using Gemini REST API (Generative Language API)
   const url =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' +
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' +
     encodeURIComponent(apiKey);
 
   const res = await fetch(url, {
@@ -132,7 +135,7 @@ async function callGemini(params: { apiKey: string; prompt: string }) {
       generationConfig: {
         temperature: 0.7,
         topP: 0.9,
-        maxOutputTokens: 900,
+        maxOutputTokens: 4096,
         responseMimeType: 'application/json',
       },
     }),
@@ -146,12 +149,31 @@ async function callGemini(params: { apiKey: string; prompt: string }) {
   return (await res.json()) as any;
 }
 
-function buildPrompt(params: { goal: GoalType; count: number }) {
-  const { goal, count } = params;
+function buildPrompt(params: {
+  goal: GoalType;
+  count: number;
+  fitnessLevel?: string;
+  bio?: string;
+  recentWorkouts?: string[];
+}) {
+  const { goal, count, fitnessLevel, bio, recentWorkouts } = params;
+  const historyText = recentWorkouts?.length
+    ? recentWorkouts.join('\n')
+    : 'No recent workouts recorded.';
+
   return `You are a certified personal trainer.
 
 Goal: ${goal}
 Return exactly ${count} exercise recommendations.
+
+User Context:
+- Fitness Level: ${fitnessLevel || 'Unknown'}
+- Bio constraints/equipment: ${bio || 'None provided'}
+- Recent Workouts (Last 7 days):
+${historyText}
+
+Based on this context, return exactly ${count} safe and personalized exercise recommendations.
+IMPORTANT: DO NOT overtrain muscle groups heavily worked in the recent workouts. Tailor the exercises to their fitness level and equipment constraints mentioned in the bio.
 
 Rules:
 - Output MUST be valid JSON only (no markdown, no code fences).
@@ -205,7 +227,13 @@ Deno.serve(async (req) => {
     }
 
     const count = clampCount(body.count);
-    const prompt = buildPrompt({ goal: body.goal, count });
+    const prompt = buildPrompt({
+      goal: body.goal,
+      count,
+      fitnessLevel: body.fitnessLevel,
+      bio: body.bio,
+      recentWorkouts: body.recentWorkouts,
+    });
 
     const raw = await callGemini({ apiKey, prompt });
 

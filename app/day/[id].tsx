@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Platform } f
 import { useLocalSearchParams, Link, Stack, useRouter } from 'expo-router';
 import { useWorkout } from '../../context/WorkoutContext';
 import { DAY_FOCUS, Exercise } from '../types';
+import { logger } from '../../utils/logger';
 
 export default function DayDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -13,6 +14,7 @@ export default function DayDetailScreen() {
   const exercises = getExercisesByIds(state.dayPlan[dayName] || []);
 
   const handleRemove = (exercise: Exercise) => {
+    logger.info('Cross icon clicked to remove exercise', { dayName, exerciseId: exercise.id, exerciseName: exercise.name });
     Alert.alert(
       'Remove Exercise',
       `Remove "${exercise.name}" from ${dayName}?`,
@@ -21,7 +23,10 @@ export default function DayDetailScreen() {
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => removeExerciseFromDay(dayName, exercise.id),
+          onPress: () => {
+            logger.info('Removing exercise from day', { dayName, exerciseId: exercise.id, exerciseName: exercise.name });
+            removeExerciseFromDay(dayName, exercise.id);
+          },
         },
       ]
     );

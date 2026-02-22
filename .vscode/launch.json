@@ -2,11 +2,10 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug in Exponent",
+            "name": "Attach to Application (Hermes/Expo SDK 54)",
             "cwd": "${workspaceFolder}",
             "type": "reactnative",
-            "request": "launch",
-            "platform": "exponent"
+            "request": "attach"
         }
     ]
 }

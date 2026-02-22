@@ -65,3 +65,24 @@ export async function insertWorkoutLog(params: {
   logger.info("Workout log inserted", { userId, exerciseId, performedAt });
   return true;
 }
+
+export async function fetchAllWorkoutLogs(params: {
+  userId: string;
+}): Promise<WorkoutLog[]> {
+  const { userId } = params;
+
+  logger.info("Fetching all workout logs", { userId });
+
+  const { data, error } = await supabase
+    .from("workout_logs")
+    .select("*")
+    .eq("user_id", userId)
+    .order("performed_at", { ascending: false });
+
+  if (error) {
+    logger.error("Failed to fetch all workout logs", { userId, error });
+    return [];
+  }
+
+  return (data ?? []) as WorkoutLog[];
+}

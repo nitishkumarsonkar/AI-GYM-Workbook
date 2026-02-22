@@ -7,8 +7,10 @@ const AsyncStorage = {
     setItem: async (key, value) => { },
 };
 
-const supabaseUrl = 'https://vuhqenmaiwbcuoceaubw.supabase.co';
-const supabaseAnonKey = 'sb_publishable_zBcaKjBu-s2wR4ETbb3PFw_lhqkb6V5';
+require('dotenv').config();
+
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {

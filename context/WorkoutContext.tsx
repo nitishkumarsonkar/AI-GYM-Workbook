@@ -56,22 +56,24 @@ function workoutReducer(
       return { ...state, dayPlan: action.payload };
     case "ADD_EXERCISE_TO_DAY": {
       const current = state.dayPlan[action.day] || [];
-      if (current.includes(action.exerciseId)) return state;
+      const normalizedId = Number(action.exerciseId);
+      if (current.some(id => Number(id) === normalizedId)) return state;
       return {
         ...state,
         dayPlan: {
           ...state.dayPlan,
-          [action.day]: [...current, action.exerciseId],
+          [action.day]: [...current, normalizedId],
         },
       };
     }
     case "REMOVE_EXERCISE_FROM_DAY": {
       const current = state.dayPlan[action.day] || [];
+      const normalizedId = Number(action.exerciseId);
       return {
         ...state,
         dayPlan: {
           ...state.dayPlan,
-          [action.day]: current.filter((id) => id !== action.exerciseId),
+          [action.day]: current.filter((id) => Number(id) !== normalizedId),
         },
       };
     }
@@ -160,6 +162,8 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "REMOVE_EXERCISE_FROM_DAY", day, exerciseId });
 
     // 2. Sync to Supabase (fire and forget)
+    logger.info('Cross icon clicked to remove exercise from db', { day, exerciseId: exerciseId});
+
     removeExerciseFromPlan(day, exerciseId);
   };
 

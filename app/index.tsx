@@ -27,6 +27,7 @@ type DashboardCardProps = {
     | "/todays-workout"
     | "/exercise-library"
     | "/weekly-planner"
+    | "/history"
     | "/sign-in"
     | "/profile";
   description: string;
@@ -87,7 +88,30 @@ export default function HomeScreen() {
       setError(null);
       setRecommendations([]);
 
-      const recs = await getGoalRecommendations({ goal, count: 5 });
+      let recentWorkouts: string[] = [];
+      let fitnessLevel = profile?.fitness_level as string | undefined;
+      let bio = profile?.bio as string | undefined;
+
+      if (user?.id) {
+        // Fetch last 7 days of logs to feed to Gemini
+        const logs = await fetchWorkoutLogsLast7Days({
+          userId: user.id,
+          today: new Date(),
+        });
+
+        // Format into concise strings to save tokens
+        recentWorkouts = logs.map(
+          (log) => `${log.performed_at}: ${log.exercise_id} (Intensity: ${log.intensity || 'unknown'})`
+        );
+      }
+
+      const recs = await getGoalRecommendations({
+        goal,
+        count: 5,
+        fitnessLevel,
+        bio,
+        recentWorkouts,
+      });
       setRecommendations(recs);
       logger.info("Goal recommendations loaded", { goal, count: recs.length });
     } catch (e) {
@@ -96,7 +120,7 @@ export default function HomeScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user?.id, profile]);
 
   const loadTodayEngineRecs = React.useCallback(async () => {
     if (!user?.id) return;
@@ -169,6 +193,13 @@ export default function HomeScreen() {
         emoji="📅"
         href="/weekly-planner"
         description="Manage your 7-day workout schedule"
+      />
+
+      <DashboardCard
+        title="Workout History"
+        emoji="⏱️"
+        href="/history"
+        description="View your past logged exercises"
       />
 
       <View style={styles.section}>

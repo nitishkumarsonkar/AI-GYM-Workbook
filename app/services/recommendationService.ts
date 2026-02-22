@@ -10,15 +10,18 @@ type RecommendExercisesResponse = {
 export async function getGoalRecommendations(params: {
   goal: GoalType;
   count?: number;
+  fitnessLevel?: string;
+  bio?: string;
+  recentWorkouts?: string[];
 }): Promise<GoalRecommendation[]> {
-  const { goal, count = 5 } = params;
+  const { goal, count = 5, fitnessLevel, bio, recentWorkouts } = params;
 
   logger.info('Requesting goal recommendations', { goal, count });
 
   const { data, error } = await supabase.functions.invoke<RecommendExercisesResponse>(
     'recommend-exercises',
     {
-      body: { goal, count },
+      body: { goal, count, fitnessLevel, bio, recentWorkouts },
     }
   );
 

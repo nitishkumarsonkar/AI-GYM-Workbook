@@ -100,6 +100,7 @@ export const removeExerciseFromPlan = async (day: string, exerciseId: number) =>
         logger.warn('Cannot remove from plan: no authenticated session.');
         return;
     }
+    logger.info('Cross icon clicked to remove exercise from db', { day, exerciseId: exerciseId, userId: user.id });
 
     const { error } = await supabase
         .from('weekly_plans')
