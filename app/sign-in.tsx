@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -6,11 +6,16 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  KeyboardAvoidingView,
+  Platform,
+  Animated,
+  Pressable
 } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useAuth } from "../context/AuthContext";
 import { logger } from "../utils/logger";
 import { signIn, signUp } from "./services/authService";
+import { Colors, Radii, SharedStyles } from "../constants/theme";
 
 type AuthAction = "signIn" | "signUp" | "guest" | null;
 
@@ -21,8 +26,28 @@ export default function SignInScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
+  
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  
   const { refreshSession } = useAuth();
   const [actionLoading, setActionLoading] = useState<AuthAction>(null);
+
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.97,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const isLoading = actionLoading !== null;
   const isFormValid = useMemo(
@@ -71,161 +96,244 @@ export default function SignInScreen() {
 
     navigateHome();
   };
+
   const primaryLabel = mode === "signIn" ? "Sign In" : "Create Account";
-  const secondaryLabel =
-    mode === "signIn"
-      ? "Don't have an account? Sign Up"
-      : "Have an account? Sign In";
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen options={{ title: "Sign In" }} />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <View style={styles.heroSection}>
+        <Text style={styles.heroEmoji}>💪</Text>
+        <Text style={styles.heroTitle}>GYM Workbook</Text>
+        <Text style={styles.heroTagline}>Your AI-Powered Fitness Companion</Text>
+      </View>
 
       <View style={styles.card}>
-        <Text style={styles.title}>Welcome Back</Text>
-        <Text style={styles.subtitle}>
-          Sign in to sync your workouts and progress.
-        </Text>
+        <View style={styles.dragHandle} />
 
-        <TextInput
-          style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Email"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!isLoading}
-        />
+        <View style={styles.toggleContainer}>
+          <TouchableOpacity
+            style={styles.toggleTab}
+            onPress={() => setMode("signIn")}
+          >
+            <Text
+              style={[
+                styles.toggleText,
+                mode === "signIn" && styles.toggleTextActive,
+              ]}
+            >
+              Sign In
+            </Text>
+            {mode === "signIn" && <View style={styles.activeUnderline} />}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.toggleTab}
+            onPress={() => setMode("signUp")}
+          >
+            <Text
+              style={[
+                styles.toggleText,
+                mode === "signUp" && styles.toggleTextActive,
+              ]}
+            >
+              Sign Up
+            </Text>
+            {mode === "signUp" && <View style={styles.activeUnderline} />}
+          </TouchableOpacity>
+        </View>
 
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Password"
-          secureTextEntry
-          autoCapitalize="none"
-          editable={!isLoading}
-        />
+        <View style={styles.formContainer}>
+          <TextInput
+            style={[
+              styles.input,
+              emailFocused && styles.inputFocused,
+            ]}
+            value={email}
+            onChangeText={setEmail}
+            onFocus={() => setEmailFocused(true)}
+            onBlur={() => setEmailFocused(false)}
+            placeholder="Email"
+            placeholderTextColor="#9ca3af"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!isLoading}
+          />
 
-        {errorMessage ? (
-          <Text style={styles.errorText}>{errorMessage}</Text>
-        ) : null}
-        {statusMessage ? (
-          <Text style={styles.statusText}>{statusMessage}</Text>
-        ) : null}
+          <TextInput
+            style={[
+              styles.input,
+              passwordFocused && styles.inputFocused,
+            ]}
+            value={password}
+            onChangeText={setPassword}
+            onFocus={() => setPasswordFocused(true)}
+            onBlur={() => setPasswordFocused(false)}
+            placeholder="Password"
+            placeholderTextColor="#9ca3af"
+            secureTextEntry
+            autoCapitalize="none"
+            editable={!isLoading}
+          />
 
-        <TouchableOpacity
-          style={[
-            styles.primaryButton,
-            (isLoading || !isFormValid) && styles.buttonDisabled,
-          ]}
-          onPress={handleSubmit}
-          disabled={isLoading || !isFormValid}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
-          )}
-        </TouchableOpacity>
+          {errorMessage ? (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
+          {statusMessage ? (
+            <View style={[styles.errorContainer, styles.statusContainer]}>
+              <Text style={styles.statusText}>{statusMessage}</Text>
+            </View>
+          ) : null}
 
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
-        >
-          <Text style={styles.secondaryButtonText}>{secondaryLabel}</Text>
-        </TouchableOpacity>
+          <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+            <Pressable
+              style={[
+                styles.primaryButton,
+                (isLoading || !isFormValid) && styles.buttonDisabled,
+              ]}
+              onPress={handleSubmit}
+              onPressIn={handlePressIn}
+              onPressOut={handlePressOut}
+              disabled={isLoading || !isFormValid}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
+              )}
+            </Pressable>
+          </Animated.View>
+        </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f0f0f5",
-    padding: 20,
-    justifyContent: "center",
+    backgroundColor: Colors.navy,
   },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e8e8e8",
-    padding: 20,
+  heroSection: {
+    height: '42%',
+    backgroundColor: Colors.navy,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  title: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: "#1a1a2e",
+  heroEmoji: {
+    fontSize: 52,
     marginBottom: 8,
   },
-  subtitle: {
+  heroTitle: {
+    color: Colors.white,
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    marginBottom: 4,
+  },
+  heroTagline: {
+    color: 'rgba(255,255,255,0.72)',
     fontSize: 14,
-    color: "#666",
-    marginBottom: 20,
+  },
+  card: {
+    flex: 1,
+    backgroundColor: Colors.canvas,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 40,
+  },
+  dragHandle: {
+    width: 44,
+    height: 4,
+    backgroundColor: Colors.cobalt,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 28,
+  },
+  toggleContainer: {
+    flexDirection: 'row',
+    marginBottom: 24,
+    gap: 24,
+  },
+  toggleTab: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 8,
+    position: 'relative',
+  },
+  toggleText: {
+    fontSize: 18,
+    fontWeight: '500',
+    color: Colors.slate,
+  },
+  toggleTextActive: {
+    fontWeight: '700',
+    color: Colors.navy,
+  },
+  activeUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    width: 32,
+    height: 2,
+    backgroundColor: Colors.cobalt,
+    borderRadius: 1,
+  },
+  formContainer: {
+    flex: 1,
+    gap: 16,
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#e8e8e8",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    height: 52,
+    borderRadius: Radii.tile,
+    borderWidth: 1.5,
+    borderColor: Colors.borderStrong,
+    paddingHorizontal: 16,
     fontSize: 15,
-    color: "#333",
-    backgroundColor: "#fff",
-    marginBottom: 12,
+    color: Colors.navy,
+    backgroundColor: Colors.surface,
+  },
+  inputFocused: {
+    borderColor: Colors.cobalt,
+  },
+  errorContainer: {
+    backgroundColor: Colors.dangerTint,
+    borderRadius: Radii.pill,
+    padding: 10,
   },
   errorText: {
-    color: "#c62828",
-    fontSize: 13,
-    marginBottom: 10,
+    color: Colors.danger,
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  statusContainer: {
+    backgroundColor: Colors.successTint,
   },
   statusText: {
-    color: "#2e7d32",
-    fontSize: 13,
-    marginBottom: 10,
+    color: Colors.success,
+    fontSize: 14,
+    textAlign: 'center',
   },
   primaryButton: {
-    backgroundColor: "#f4511e",
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 4,
+    height: 52,
+    borderRadius: Radii.tile,
+    backgroundColor: Colors.cobalt,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    ...SharedStyles.ctaShadow,
   },
   primaryButtonText: {
-    color: "#fff",
+    color: Colors.white,
     fontSize: 16,
-    fontWeight: "700",
-  },
-  secondaryButton: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#f4511e",
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 10,
-    backgroundColor: "#fff",
-  },
-  secondaryButtonText: {
-    color: "#f4511e",
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  guestButton: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 10,
-    backgroundColor: "#f9f9fb",
-  },
-  guestButtonText: {
-    color: "#555",
-    fontSize: 15,
-    fontWeight: "600",
+    fontWeight: '700',
   },
   buttonDisabled: {
     opacity: 0.6,

@@ -1,14 +1,16 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Platform, Image } from 'react-native';
-import { useLocalSearchParams, Link, Stack, useRouter } from 'expo-router';
+import React from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Platform, KeyboardAvoidingView } from 'react-native';
+import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { useWorkout } from '../../context/WorkoutContext';
+import { Colors, Radii, SharedStyles, Spacing } from '../../constants/theme';
 import { DAY_FOCUS, Exercise } from '../types';
 import { logger } from '../../utils/logger';
+import ExerciseSetTable from '../../components/ExerciseSetTable';
 
 export default function DayDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dayName = id || 'Monday';
-  const { state, removeExerciseFromDay, getExercisesByIds } = useWorkout();
+  const { state, removeExerciseFromDay, getExercisesByIds, getExerciseSets, updateExerciseSets } = useWorkout();
   const router = useRouter();
 
   const exercises = getExercisesByIds(state.dayPlan[dayName] || []);
@@ -33,13 +35,17 @@ export default function DayDetailScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
       <Stack.Screen
         options={{
           title: '', // Custom header title
-          headerStyle: { backgroundColor: '#f8f9fa' },
+          headerStyle: { backgroundColor: Colors.canvas },
           headerShadowVisible: false,
-          headerTintColor: '#333',
+          headerTintColor: Colors.cobalt,
           headerRight: () => (
             <TouchableOpacity
               onPress={() => router.push(`/day/add-exercise?day=${dayName}`)}
@@ -83,50 +89,28 @@ export default function DayDetailScreen() {
         <FlatList
           data={exercises}
           keyExtractor={(item) => item.id.toString()}
+          keyboardShouldPersistTaps="handled"
           renderItem={({ item, index }) => (
-            <View style={styles.cardContainer}>
-              <Link href={`/exercise/${item.id}`} asChild>
-                <TouchableOpacity style={styles.listCardPressable} activeOpacity={0.8}>
-                  {item.image_url || item.supabase_gif_path ? (
-                    <Image 
-                      source={{ uri: item.image_url || item.supabase_gif_path }} 
-                      style={styles.cardImage} 
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={[styles.cardImage, styles.placeholderImage]}>
-                       <Text style={styles.placeholderText}>No Image</Text>
-                    </View>
-                  )}
-                  <View style={styles.listCardOverlay}>
-                    <Text style={styles.listCardNameOverlay}>{item.name}</Text>
-                  </View>
-                  <View style={styles.indexContainer}>
-                    <Text style={styles.indexText}>{index + 1}</Text>
-                  </View>
-                </TouchableOpacity>
-              </Link>
-              <TouchableOpacity
-                style={styles.removeButton}
-                onPress={() => handleRemove(item)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Text style={styles.removeButtonText}>✕</Text>
-              </TouchableOpacity>
-            </View>
+            <ExerciseSetTable
+              exercise={item}
+              index={index}
+              sets={getExerciseSets(dayName, item.id)}
+              onChangeSets={(nextSets) => updateExerciseSets(dayName, item.id, nextSets)}
+              onRemoveExercise={handleRemove}
+            />
           )}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
         />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: Colors.canvas,
   },
   header: {
     paddingHorizontal: 20,
@@ -136,148 +120,60 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   headerTitle: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#1a1a1a',
+    fontSize: 30,
+    fontWeight: '700',
+    color: Colors.navy,
     marginBottom: 8,
-    letterSpacing: -1,
+    letterSpacing: -0.5,
   },
   focusBadge: {
-    backgroundColor: '#f4511e15',
+    backgroundColor: Colors.cobaltTint,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: Radii.pill,
     alignSelf: 'flex-start',
   },
   focusText: {
-    color: '#f4511e',
-    fontSize: 14,
+    color: Colors.cobalt,
+    fontSize: 13,
     fontWeight: '600',
   },
   statsBadge: {
-    backgroundColor: '#fff',
+    ...SharedStyles.surfaceCard,
+    borderRadius: Radii.tile,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 12,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
   },
   statsCount: {
     fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
+    fontWeight: '700',
+    color: Colors.navy,
+    fontVariant: ['tabular-nums'],
   },
   statsLabel: {
     fontSize: 10,
-    color: '#888',
+    color: Colors.slate,
     fontWeight: '600',
     marginTop: 2,
     textTransform: 'uppercase',
   },
   addButton: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: '#1a1a1a',
-    borderRadius: 20,
+    backgroundColor: Colors.cobalt,
+    borderRadius: Radii.full,
     marginRight: 8,
   },
   addButtonText: {
-    color: '#fff',
-    fontWeight: '600',
+    color: Colors.white,
+    fontWeight: '700',
     fontSize: 13,
   },
   list: {
     padding: 20,
     paddingTop: 0,
-    gap: 12,
-  },
-  cardContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 20,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-    position: 'relative',
-  },
-  listCardPressable: {
-    height: 200,
-    position: 'relative',
-  },
-  cardImage: {
-    width: '100%',
-    height: '100%',
-    position: 'absolute',
-  },
-  placeholderImage: {
-    backgroundColor: '#f5f5f5',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  placeholderText: {
-    color: '#999',
-    fontSize: 16,
-  },
-  listCardOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  listCardNameOverlay: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
-    textAlign: 'center',
-    textTransform: 'capitalize',
-  },
-  indexContainer: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  indexText: {
-    color: '#333',
-    fontWeight: 'bold',
-    fontSize: 14,
-  },
-  removeButton: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#f0f0f0',
-    zIndex: 10,
-  },
-  removeButtonText: {
-    color: '#ff4444',
-    fontSize: 12,
-    fontWeight: 'bold',
+    paddingBottom: Spacing.bottomClearance,
   },
   emptyContainer: {
     flex: 1,
@@ -287,51 +183,40 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   emptyIconCircle: {
+    ...SharedStyles.surfaceCard,
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
   },
   emptyEmoji: {
     fontSize: 40,
   },
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#333',
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.navy,
     marginBottom: 8,
-    letterSpacing: -0.5,
   },
   emptySubtitle: {
     fontSize: 15,
-    color: '#888',
+    color: Colors.slate,
     textAlign: 'center',
     lineHeight: 22,
   },
   emptyAddButton: {
-    backgroundColor: '#f4511e',
-    paddingHorizontal: 32,
-    paddingVertical: 16,
-    borderRadius: 30,
-    marginTop: 32,
-    shadowColor: '#f4511e',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 6,
+    backgroundColor: Colors.cobalt,
+    paddingHorizontal: 28,
+    paddingVertical: 15,
+    borderRadius: Radii.tile,
+    marginTop: 28,
+    ...SharedStyles.ctaShadow,
   },
   emptyAddButtonText: {
-    color: '#fff',
-    fontWeight: 'bold',
+    color: Colors.white,
+    fontWeight: '700',
     fontSize: 16,
-    letterSpacing: 0.5,
   },
 });

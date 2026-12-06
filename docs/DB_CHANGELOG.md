@@ -4,6 +4,9 @@ This file is a human-readable changelog for database changes.
 
 Source of truth for DDL is `supabase/migrations/*.sql`.
 
+## 2026-12-06
+- Added `sets_data jsonb` column (default `'[]'::jsonb`) to `public.weekly_plans` to store per-exercise planned sets (`set`, `weight`, `reps`).
+
 ## 2026-02-20
 - Migrated schema management into `supabase/migrations/`.
 - Added baseline migrations: core tables + RLS/policies, workout logs, and exercise media metadata columns.

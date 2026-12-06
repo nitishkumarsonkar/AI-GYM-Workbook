@@ -15,6 +15,7 @@ import { Stack } from "expo-router";
 import { useAuth } from "../context/AuthContext";
 import { UserProfile } from "./services/authService";
 import { logger } from "../utils/logger";
+import { Colors, Radii, SharedStyles } from "../constants/theme";
 
 const genderOptions: NonNullable<UserProfile["gender"]>[] = [
   "male",
@@ -22,6 +23,36 @@ const genderOptions: NonNullable<UserProfile["gender"]>[] = [
   "non_binary",
   "prefer_not_to_say",
 ];
+
+const fitnessLevelOptions: NonNullable<UserProfile["fitness_level"]>[] = [
+  "beginner",
+  "intermediate",
+  "advanced",
+];
+
+const goalOptions: { value: string; label: string }[] = [
+  { value: "mass_gain", label: "Mass Gain" },
+  { value: "fat_loss", label: "Fat Loss" },
+  { value: "muscle_gain", label: "Muscle Gain" },
+  { value: "strength", label: "Strength" },
+  { value: "endurance", label: "Endurance" },
+  { value: "mobility", label: "Mobility" },
+];
+
+const getInitials = (displayName: string | null | undefined, email: string | null | undefined) => {
+  if (displayName) {
+    const parts = displayName.split(" ").filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    } else if (parts.length === 1) {
+      return parts[0].substring(0, 2).toUpperCase();
+    }
+  }
+  if (email) {
+    return email.substring(0, 1).toUpperCase();
+  }
+  return "?";
+};
 
 export default function ProfileScreen() {
   const { user, profile, profileLoading, upsertProfile, signOutUser } =
@@ -48,6 +79,17 @@ export default function ProfileScreen() {
     }));
   };
 
+  const handleGoalToggle = (goal: string) => {
+    setFormState((prev) => {
+      const currentGoals = prev.goals || [];
+      if (currentGoals.includes(goal)) {
+        return { ...prev, goals: currentGoals.filter((g) => g !== goal) };
+      } else {
+        return { ...prev, goals: [...currentGoals, goal] };
+      }
+    });
+  };
+
   const handleSave = async () => {
     if (!user?.id) return;
     setSaving(true);
@@ -58,6 +100,8 @@ export default function ProfileScreen() {
         gender: formState.gender ?? null,
         bio: formState.bio?.trim() ?? null,
         note: formState.note?.trim() ? formState.note.trim() : null,
+        fitness_level: formState.fitness_level ?? null,
+        goals: formState.goals ?? null,
       };
       await upsertProfile(payload);
       Alert.alert("Profile updated");
@@ -71,8 +115,11 @@ export default function ProfileScreen() {
     }
   };
 
-  const infoItems = useMemo(
-    () => [
+  const infoItems = useMemo(() => {
+    const goalsList = profile?.goals?.map(g => goalOptions.find(o => o.value === g)?.label || g).join(", ") || "Not set";
+    const fitnessLevel = profile?.fitness_level ? profile.fitness_level.charAt(0).toUpperCase() + profile.fitness_level.slice(1) : "Not set";
+
+    return [
       { label: "Email", value: user?.email ?? "-" },
       { label: "Name", value: profile?.display_name ?? "Not set" },
       {
@@ -83,9 +130,18 @@ export default function ProfileScreen() {
         label: "Gender",
         value: profile?.gender?.replace(/_/g, " ") ?? "Not set",
       },
-    ],
-    [profile, user?.email],
-  );
+      {
+        label: "Fitness Level",
+        value: fitnessLevel,
+      },
+      {
+        label: "Goals",
+        value: goalsList,
+      },
+    ];
+  }, [profile, user?.email]);
+
+  const initials = getInitials(profile?.display_name, user?.email);
 
   return (
     <KeyboardAvoidingView
@@ -99,6 +155,18 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Stack.Screen options={{ title: "Your Profile" }} />
+        
+        {/* Avatar Section */}
+        <View style={styles.avatarContainer}>
+          <View style={styles.avatarCircle}>
+            <Text style={styles.avatarInitials}>{initials}</Text>
+          </View>
+          <Text style={styles.avatarName}>{profile?.display_name || user?.email || "User"}</Text>
+          {profile?.display_name && (
+            <Text style={styles.avatarEmail}>{user?.email}</Text>
+          )}
+        </View>
+
         <View style={styles.headerRow}>
           <Text style={styles.heading}>About You</Text>
           <TouchableOpacity
@@ -117,14 +185,19 @@ export default function ProfileScreen() {
             {infoItems.map((item) => (
               <View key={item.label} style={styles.infoRow}>
                 <Text style={styles.infoLabel}>{item.label}</Text>
-                <Text style={styles.infoValue}>{item.value}</Text>
+                <View style={styles.infoValuePill}>
+                  <Text style={styles.infoValue}>{item.value}</Text>
+                </View>
               </View>
             ))}
           </View>
         )}
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Bio</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Bio</Text>
+            <View style={styles.sectionDivider} />
+          </View>
           {isEditOpen ? (
             <TextInput
               style={[styles.input, styles.textArea]}
@@ -143,21 +216,33 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Note</Text>
-          <TextInput
-            style={[styles.input, styles.textArea, { height: 80 }]}
-            value={formState.note ?? ""}
-            onChangeText={(text) => handleChange("note", text)}
-            placeholder="Add a personal note..."
-            multiline
-            numberOfLines={3}
-            editable={isEditable}
-          />
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Note</Text>
+            <View style={styles.sectionDivider} />
+          </View>
+          {isEditOpen ? (
+            <TextInput
+              style={[styles.input, styles.textArea, { height: 80 }]}
+              value={formState.note ?? ""}
+              onChangeText={(text) => handleChange("note", text)}
+              placeholder="Add a personal note..."
+              multiline
+              numberOfLines={3}
+              editable={isEditable}
+            />
+          ) : (
+            <Text style={styles.noteText}>
+              {profile?.note || "No note added."}
+            </Text>
+          )}
         </View>
 
         {isEditOpen && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Edit Details</Text>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Edit Details</Text>
+              <View style={styles.sectionDivider} />
+            </View>
 
             <Text style={styles.inputLabel}>Display Name</Text>
             <TextInput
@@ -209,6 +294,61 @@ export default function ProfileScreen() {
                 );
               })}
             </View>
+
+            <Text style={styles.inputLabel}>Fitness Level</Text>
+            <View style={styles.chipRow}>
+              {fitnessLevelOptions.map((option) => {
+                const isSelected = formState.fitness_level === option;
+                return (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.chip,
+                      isSelected && styles.chipSelected,
+                    ]}
+                    onPress={() => handleChange("fitness_level", option)}
+                    disabled={!isEditable}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.chipTextSelected,
+                      ]}
+                    >
+                      {option.charAt(0).toUpperCase() + option.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.inputLabel}>Goals</Text>
+            <View style={styles.chipRow}>
+              {goalOptions.map((option) => {
+                const isSelected = formState.goals?.includes(option.value);
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    style={[
+                      styles.chip,
+                      isSelected && styles.chipSelected,
+                    ]}
+                    onPress={() => handleGoalToggle(option.value)}
+                    disabled={!isEditable}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.chipTextSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
           </View>
         )}
 
@@ -242,11 +382,41 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f0f0f5",
+    backgroundColor: Colors.canvas,
   },
   content: {
     padding: 20,
     paddingBottom: 140,
+  },
+  avatarContainer: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  avatarCircle: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: Colors.cobalt,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  avatarInitials: {
+    color: Colors.white,
+    fontSize: 28,
+    fontWeight: '700',
+  },
+  avatarName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.navy,
+    textAlign: 'center',
+  },
+  avatarEmail: {
+    fontSize: 13,
+    color: Colors.slate,
+    textAlign: 'center',
+    marginTop: 4,
   },
   headerRow: {
     flexDirection: "row",
@@ -259,48 +429,66 @@ const styles = StyleSheet.create({
   },
   pencilIcon: {
     fontSize: 22,
-    color: "#f4511e",
+    color: Colors.cobalt,
   },
   heading: {
     fontSize: 28,
-    fontWeight: "800",
-    color: "#1a1a2e",
+    fontWeight: "700",
+    color: Colors.navy,
   },
   subheading: {
     fontSize: 14,
-    color: "#666",
+    color: Colors.slate,
     marginBottom: 20,
   },
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e8e8e8",
+    ...SharedStyles.surfaceCard,
     padding: 20,
     marginBottom: 20,
   },
   infoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: 'center',
     marginBottom: 12,
   },
   infoLabel: {
-    color: "#555",
-    fontSize: 14,
+    color: Colors.slate,
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  infoValuePill: {
+    backgroundColor: Colors.tintSubtle,
+    borderRadius: Radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   infoValue: {
-    color: "#1a1a2e",
+    color: Colors.navy,
     fontWeight: "600",
+    fontSize: 14,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
-    marginBottom: 16,
-    color: "#1a1a2e",
+    color: Colors.navy,
+  },
+  sectionDivider: {
+    flex: 1,
+    height: 1,
+    backgroundColor: Colors.divider,
+    marginLeft: 10,
   },
   noteText: {
     fontSize: 15,
-    color: "#444",
+    color: Colors.slate,
     lineHeight: 22,
     fontStyle: "italic",
   },
@@ -308,18 +496,18 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#555",
+    color: Colors.navy,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#e8e8e8",
-    borderRadius: 10,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radii.tile,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: "#333",
-    backgroundColor: "#fff",
+    color: Colors.navy,
+    backgroundColor: Colors.surface,
     marginBottom: 14,
   },
   textArea: {
@@ -334,33 +522,64 @@ const styles = StyleSheet.create({
   },
   genderChip: {
     borderWidth: 1,
-    borderColor: "#e8e8e8",
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radii.full,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    backgroundColor: Colors.surface,
   },
   genderChipSelected: {
-    backgroundColor: "#f4511e",
-    borderColor: "#f4511e",
+    backgroundColor: Colors.cobaltTint,
+    borderColor: Colors.highlightBorder,
   },
   genderChipText: {
     fontSize: 13,
-    color: "#444",
+    color: Colors.slate,
     textTransform: "capitalize",
   },
   genderChipTextSelected: {
-    color: "#fff",
+    color: Colors.cobalt,
+    fontWeight: "700",
+  },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 14,
+  },
+  chip: {
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radii.full,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    backgroundColor: Colors.surface,
+  },
+  chipSelected: {
+    backgroundColor: Colors.cobaltTint,
+    borderColor: Colors.highlightBorder,
+  },
+  chipText: {
+    fontSize: 13,
+    color: Colors.slate,
+  },
+  chipTextSelected: {
+    color: Colors.cobalt,
     fontWeight: "700",
   },
   primaryButton: {
-    backgroundColor: "#f4511e",
-    borderRadius: 10,
-    paddingVertical: 14,
+    backgroundColor: Colors.cobalt,
+    borderRadius: Radii.tile,
+    paddingVertical: 16,
+    height: 52,
     alignItems: "center",
+    justifyContent: "center",
     marginTop: 4,
+    width: "100%",
+    ...SharedStyles.ctaShadow,
   },
   primaryButtonText: {
-    color: "#fff",
+    color: Colors.white,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -368,17 +587,13 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   secondaryButton: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#d32f2f",
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
-    backgroundColor: "#fff",
-    marginTop: 12,
+    marginTop: 8,
   },
   secondaryButtonText: {
-    color: "#d32f2f",
-    fontSize: 16,
+    color: Colors.danger,
+    fontSize: 15,
     fontWeight: "700",
   },
 });

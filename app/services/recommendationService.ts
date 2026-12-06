@@ -38,3 +38,48 @@ export async function getGoalRecommendations(params: {
   logger.info('Received goal recommendations', { goal, count: recs.length });
   return recs;
 }
+
+export async function getWorkoutCritique(params: {
+  recentWorkouts: string[];
+  fitnessLevel?: string;
+  bio?: string;
+}): Promise<{ strengths: string[]; gaps: string[]; suggestions: string[] }> {
+  const { recentWorkouts, fitnessLevel, bio } = params;
+  logger.info('Requesting workout critique');
+
+  const { data, error } = await supabase.functions.invoke(
+    'recommend-exercises',
+    {
+      body: { mode: 'critique', recentWorkouts, fitnessLevel, bio },
+    }
+  );
+
+  if (error) {
+    logger.error('Failed to fetch workout critique', { error });
+    throw error;
+  }
+
+  return data?.critique ?? { strengths: [], gaps: [], suggestions: [] };
+}
+
+export async function getRestDaySuggestions(params: {
+  musclesWorkedRecently: string[];
+  fitnessLevel?: string;
+}): Promise<GoalRecommendation[]> {
+  const { musclesWorkedRecently, fitnessLevel } = params;
+  logger.info('Requesting rest day suggestions');
+
+  const { data, error } = await supabase.functions.invoke(
+    'recommend-exercises',
+    {
+      body: { mode: 'rest_day', musclesWorkedRecently, fitnessLevel },
+    }
+  );
+
+  if (error) {
+    logger.error('Failed to fetch rest day suggestions', { error });
+    throw error;
+  }
+
+  return data?.recommendations ?? [];
+}

@@ -67,6 +67,42 @@ npx expo start --clear
 
 ---
 
+## 📦 Building Android APK
+
+To build a standalone `.apk` file locally that you can transfer and install directly on an Android phone:
+
+### Prerequisites
+
+- **Java 17** (JDK 17)
+- **Android SDK** (for example `~/Library/Android/sdk` on macOS)
+- **`.env`** configured with your `EXPO_PUBLIC_*` keys so they are bundled into the release build
+- **`expo.android.package`** set in `app.json` (already configured as `com.nitishsonkar.gymapp`)
+
+### Build Steps
+
+```bash
+# 1. Generate the temporary native Android project
+npx expo prebuild --platform android
+
+# 2. Build the release APK (set ANDROID_HOME to your Android SDK path)
+ANDROID_HOME="$HOME/Library/Android/sdk" ./android/gradlew -p android assembleRelease
+
+# 3. Copy the APK to dist/ and remove the temporary android/ directory
+mkdir -p dist
+cp android/app/build/outputs/apk/release/app-release.apk dist/gym-app.apk
+rm -rf android
+```
+
+The built APK will be at `dist/gym-app.apk`.
+
+### Installing on Your Phone
+
+1. Transfer `dist/gym-app.apk` to your Android device (via USB, Google Drive, etc.).
+2. Tap the `.apk` file on your phone and allow **Install unknown apps** if prompted.
+3. Open **gym-app** from your app drawer.
+
+---
+
 ## 🗄️ Supabase Setup (Optional)
 
 The app ships with **mock data** so you can run it immediately. To connect a real database:

@@ -13,15 +13,17 @@ import {
 import { Link, Stack, useRouter } from 'expo-router';
 import { useWorkout } from '../context/WorkoutContext';
 import { useAuth } from '../context/AuthContext';
+import { Colors, Radii, SharedStyles } from '../constants/theme';
 import { resolveExerciseForLibraryOpen } from './services/exerciseLibrarySearchService';
 import {
   ExerciseDbExercise,
   searchExercisesByName,
 } from './services/exerciseDbService';
 import { logger } from '../utils/logger';
+import { Exercise } from './types';
 
 // Exercise Card Component
-function ExerciseCardList({ exercise }) {
+function ExerciseCardList({ exercise }: { exercise: Exercise }) {
   const imageUrl = exercise.image_url || exercise.supabase_gif_path;
 
   return (
@@ -78,7 +80,7 @@ function SearchExerciseCard({
       </View>
       {opening ? (
         <View style={styles.openingOverlay}>
-          <ActivityIndicator color="#f4511e" />
+          <ActivityIndicator color={Colors.cobalt} />
         </View>
       ) : null}
     </TouchableOpacity>
@@ -293,48 +295,55 @@ export default function ExerciseLibraryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f0f0f5',
+    backgroundColor: Colors.canvas,
   },
   headerContainer: {
-    backgroundColor: '#fff',
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    backgroundColor: Colors.canvas,
+    paddingTop: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: Colors.border,
   },
   listContainer: {
     flex: 1,
   },
   listContent: {
-    padding: 16,
+    padding: 20,
+    paddingBottom: 112,
   },
   // Tabs
   tabRow: {
     flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.tile,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    padding: 4,
     marginBottom: 12,
+    gap: 4,
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: '#e8e8ee',
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+    backgroundColor: 'transparent',
     alignItems: 'center',
-    marginRight: 8,
   },
   lastTab: {
     marginRight: 0,
   },
   activeTab: {
-    backgroundColor: '#f4511e',
+    backgroundColor: Colors.cobalt,
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#666',
+    color: Colors.slate,
   },
   activeTabText: {
-    color: '#fff',
+    color: Colors.white,
+    fontWeight: '700',
   },
   // Tag Pills
   tagPillRow: {
@@ -342,22 +351,26 @@ const styles = StyleSheet.create({
   },
   tagPill: {
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#e8e8ee',
+    paddingVertical: 7,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
     marginRight: 8,
   },
   activeTagPill: {
-    backgroundColor: '#1a1a2e',
+    backgroundColor: Colors.cobaltTint,
+    borderColor: Colors.highlightBorder,
   },
   tagPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666',
+    color: Colors.slate,
     textTransform: 'capitalize',
   },
   activeTagPillText: {
-    color: '#fff',
+    color: Colors.cobalt,
+    fontWeight: '700',
   },
   searchContainer: {
     flexDirection: 'row',
@@ -366,18 +379,18 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#dedede',
-    borderRadius: 8,
-    backgroundColor: '#fff',
-    paddingHorizontal: 12,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radii.tile,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#222',
+    color: Colors.navy,
     marginRight: 8,
   },
   searchButton: {
-    backgroundColor: '#f4511e',
-    borderRadius: 8,
+    backgroundColor: Colors.cobalt,
+    borderRadius: Radii.tile,
     paddingHorizontal: 16,
     paddingVertical: 11,
     minWidth: 86,
@@ -387,34 +400,31 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   searchButtonText: {
-    color: '#fff',
+    color: Colors.white,
     fontSize: 14,
     fontWeight: '700',
   },
   searchError: {
-    color: '#b00020',
+    color: Colors.danger,
     fontSize: 13,
     marginBottom: 10,
   },
   searchEmptyText: {
     fontSize: 14,
-    color: '#666',
+    color: Colors.slate,
     marginBottom: 12,
   },
   searchHintText: {
     fontSize: 12,
-    color: '#666',
+    color: Colors.slate,
     marginTop: 8,
     lineHeight: 18,
   },
   // List Card
   listCard: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
+    ...SharedStyles.surfaceCard,
     marginBottom: 16,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
     height: 200,
     position: 'relative',
   },
@@ -424,12 +434,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   placeholderImage: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: Colors.tintSubtle,
     justifyContent: 'center',
     alignItems: 'center',
   },
   placeholderText: {
-    color: '#999',
+    color: Colors.slate,
     fontSize: 16,
   },
   listCardOverlay: {
@@ -437,20 +447,20 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(37,56,91,0.78)',
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
   listCardNameOverlay: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.white,
     textAlign: 'center',
     textTransform: 'capitalize',
   },
   listCardSetsOverlay: {
     fontSize: 12,
-    color: '#ddd',
+    color: 'rgba(255,255,255,0.78)',
     textAlign: 'center',
     marginTop: 2,
     textTransform: 'capitalize',
@@ -459,7 +469,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    backgroundColor: 'rgba(255,255,255,0.8)',
+    backgroundColor: 'rgba(255,255,255,0.9)',
     borderRadius: 20,
     padding: 6,
   },

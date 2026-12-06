@@ -176,20 +176,43 @@ function recoveryScore(ex: Exercise, summary: Summary): number {
 }
 
 function goalScore(ex: Exercise, goal: GoalType): number {
-  if (goal === "fat_loss") {
-    let s = 0;
-    if (isCardioLike(ex)) s += 40;
-    if (ex.tags.map(normalizeTag).includes("hiit")) s += 10;
-    if (ex.category === "gym" && exerciseMuscles(ex).length >= 3) s += 12;
-    if (ex.tags.map(normalizeTag).includes("full body")) s += 8;
-    return s;
-  }
-
-  // muscle_gain
   let s = 0;
-  if (ex.category === "gym") s += 40;
-  if (isCompoundHeavy(ex)) s += 10;
-  if (isCardioLike(ex)) s -= 10;
+  const tags = ex.tags.map(normalizeTag);
+  switch (goal) {
+    case "fat_loss":
+      if (isCardioLike(ex)) s += 40;
+      if (tags.includes("hiit")) s += 10;
+      if (ex.category === "gym" && exerciseMuscles(ex).length >= 3) s += 12;
+      if (tags.includes("full body")) s += 8;
+      break;
+    case "muscle_gain":
+      if (ex.category === "gym") s += 40;
+      if (isCompoundHeavy(ex)) s += 10;
+      if (isCardioLike(ex)) s -= 10;
+      break;
+    case "mass_gain":
+      if (ex.category === "gym") s += 45;
+      if (isCompoundHeavy(ex)) s += 15;
+      if (isCardioLike(ex)) s -= 12;
+      break;
+    case "strength":
+      if (isCompoundHeavy(ex)) s += 50;
+      if (ex.category === "gym") s += 30;
+      if (isCardioLike(ex)) s -= 15;
+      break;
+    case "endurance":
+      if (isCardioLike(ex)) s += 50;
+      if (tags.includes("hiit")) s += 15;
+      if (isCompoundHeavy(ex)) s -= 10;
+      break;
+    case "mobility":
+      ["mobility", "flexibility", "yoga", "stretching"].forEach((t) => {
+        if (tags.includes(t)) s += 15;
+      });
+      if (s > 50) s = 50;
+      if (isCompoundHeavy(ex)) s -= 20;
+      break;
+  }
   return s;
 }
 
@@ -267,18 +290,42 @@ export function recommendToday(params: {
     }
   };
 
-  if (goal === "fat_loss") {
-    pickWhere((e) => isCardioLike(e) && e.tags.map(normalizeTag).includes("hiit"), 1);
-    pickWhere((e) => isCardioLike(e) && !e.tags.map(normalizeTag).includes("hiit"), 1);
-    pickWhere((e) => e.category === "gym" && exerciseMuscles(e).length >= 2, 2);
-    pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
-    pickWhere((e) => e.tags.map(normalizeTag).includes("mobility"), 1);
-  } else {
-    // muscle_gain
-    pickWhere((e) => e.category === "gym" && isCompoundHeavy(e), 2);
-    pickWhere((e) => e.category === "gym" && !isCompoundHeavy(e), 2);
-    pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
-    pickWhere((e) => isCardioLike(e) || e.tags.map(normalizeTag).includes("mobility"), 1);
+  switch (goal) {
+    case "fat_loss":
+      pickWhere((e) => isCardioLike(e) && e.tags.map(normalizeTag).includes("hiit"), 1);
+      pickWhere((e) => isCardioLike(e) && !e.tags.map(normalizeTag).includes("hiit"), 1);
+      pickWhere((e) => e.category === "gym" && exerciseMuscles(e).length >= 2, 2);
+      pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
+      pickWhere((e) => e.tags.map(normalizeTag).includes("mobility"), 1);
+      break;
+    case "mass_gain":
+      pickWhere((e) => e.category === "gym" && isCompoundHeavy(e), 3);
+      pickWhere((e) => e.category === "gym" && !isCompoundHeavy(e), 2);
+      pickWhere((e) => isCardioLike(e) || e.tags.map(normalizeTag).includes("mobility"), 1);
+      break;
+    case "strength":
+      pickWhere((e) => e.category === "gym" && isCompoundHeavy(e), 3);
+      pickWhere((e) => e.category === "gym" && !isCompoundHeavy(e), 2);
+      pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
+      break;
+    case "endurance":
+      pickWhere((e) => isCardioLike(e) && e.tags.map(normalizeTag).includes("hiit"), 2);
+      pickWhere((e) => isCardioLike(e) && !e.tags.map(normalizeTag).includes("hiit"), 2);
+      pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
+      pickWhere((e) => e.tags.map(normalizeTag).includes("mobility"), 1);
+      break;
+    case "mobility":
+      pickWhere((e) => e.tags.map(normalizeTag).some((t) => ["mobility", "flexibility", "yoga", "stretching"].includes(t)), 3);
+      pickWhere((e) => e.category === "gym" || exerciseMuscles(e).includes("core"), 2);
+      pickWhere((e) => isCardioLike(e) || e.tags.map(normalizeTag).includes("stretching"), 1);
+      break;
+    case "muscle_gain":
+    default:
+      pickWhere((e) => e.category === "gym" && isCompoundHeavy(e), 2);
+      pickWhere((e) => e.category === "gym" && !isCompoundHeavy(e), 2);
+      pickWhere((e) => exerciseMuscles(e).includes("core"), 1);
+      pickWhere((e) => isCardioLike(e) || e.tags.map(normalizeTag).includes("mobility"), 1);
+      break;
   }
 
   // Fill remaining

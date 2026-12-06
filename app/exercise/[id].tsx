@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
+import { logger } from '../../utils/logger';
 import {
   View,
   Text,
@@ -8,6 +9,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   Platform,
+  Animated,
 } from "react-native";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { useWorkout } from "../../context/WorkoutContext";
@@ -15,6 +17,16 @@ import {
   getExerciseDetailWithMedia,
   ExerciseMediaDetail,
 } from "../services/exerciseMediaService";
+import { Colors, Radii, SharedStyles } from "../../constants/theme";
+
+const getTagStyle = (tag: string) => {
+  const t = tag.toLowerCase();
+  if (['cardio', 'hiit', 'running', 'cycling'].some(k => t.includes(k)))
+    return { bg: Colors.cobaltTint, text: Colors.cobalt };
+  if (['mobility', 'flexibility', 'yoga', 'stretching'].some(k => t.includes(k)))
+    return { bg: Colors.successTint, text: Colors.success };
+  return { bg: Colors.tintSubtle, text: Colors.navy };
+};
 
 export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,6 +38,16 @@ export default function ExerciseDetailScreen() {
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pulseAnim = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {toValue: 0.9, duration: 800, useNativeDriver: true}),
+        Animated.timing(pulseAnim, {toValue: 0.4, duration: 800, useNativeDriver: true})
+      ])
+    ).start();
+  }, [pulseAnim]);
 
   const loadExercise = useCallback(
     async (forceRefresh = false) => {
@@ -41,7 +63,7 @@ export default function ExerciseDetailScreen() {
         if (result) {
           setDetail(result);
           const resolvedUri = result.mediaUri ?? exercise.image_url ?? null;
-          console.log('[ExerciseDetail] Media URI resolved:', resolvedUri);
+          logger.info('[ExerciseDetail] Media URI resolved', { mediaUri: resolvedUri });
           setMediaUri(resolvedUri);
           if (!resolvedUri) {
             setError(
@@ -55,7 +77,7 @@ export default function ExerciseDetailScreen() {
           );
         }
       } catch (err) {
-        console.error('[ExerciseDetail] Error loading exercise:', err);
+        logger.error('[ExerciseDetail] Error loading exercise', { error: err });
         setError("Something went wrong while loading this exercise.");
       } finally {
         setLoading(false);
@@ -91,7 +113,9 @@ export default function ExerciseDetailScreen() {
 
       {/* Image / GIF */}
       <View style={styles.mediaContainer}>
-        {mediaUri ? (
+        {loading && !mediaUri ? (
+          <Animated.View style={[styles.skeleton, { opacity: pulseAnim }]} />
+        ) : mediaUri ? (
           Platform.OS === "web" ? (
             // Use native <img> on web for proper GIF animation support
             <img
@@ -126,12 +150,6 @@ export default function ExerciseDetailScreen() {
             resizeMode="contain"
           />
         )}
-
-        {loading && (
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="large" color="#f4511e" />
-          </View>
-        )}
       </View>
 
       <View style={styles.refreshRow}>
@@ -146,7 +164,7 @@ export default function ExerciseDetailScreen() {
         </TouchableOpacity>
         {targetMuscle && (
           <View style={styles.targetBadge}>
-            <Text style={styles.targetBadgeText}>{targetMuscle}</Text>
+            <Text style={styles.targetBadgeText}>🎯 {targetMuscle}</Text>
           </View>
         )}
       </View>
@@ -172,11 +190,14 @@ export default function ExerciseDetailScreen() {
           <Text style={styles.setsText}>{exercise.sets}</Text>
         </View>
         <View style={styles.tagRow}>
-          {exercise.tags.map((tag) => (
-            <View key={tag} style={styles.tag}>
-              <Text style={styles.tagText}>{tag}</Text>
-            </View>
-          ))}
+          {exercise.tags.map((tag) => {
+            const tagStyle = getTagStyle(tag);
+            return (
+              <View key={tag} style={[styles.tag, { backgroundColor: tagStyle.bg }]}>
+                <Text style={[styles.tagText, { color: tagStyle.text }]}>{tag}</Text>
+              </View>
+            );
+          })}
         </View>
       </View>
 
@@ -184,11 +205,18 @@ export default function ExerciseDetailScreen() {
       <View style={styles.stepsSection}>
         <Text style={styles.stepsTitle}>How to Perform</Text>
         {instructions.map((step, index) => (
-          <View key={index} style={styles.stepRow}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNumber}>{index + 1}</Text>
+          <View key={index}>
+            <View style={styles.stepRow}>
+              <View style={styles.stepOuterCircle}>
+                <View style={styles.stepInnerCircle}>
+                  <Text style={styles.stepNumber}>{index + 1}</Text>
+                </View>
+              </View>
+              <Text style={styles.stepText}>{step}</Text>
             </View>
-            <Text style={styles.stepText}>{step}</Text>
+            {index < instructions.length - 1 && (
+              <View style={styles.stepConnector} />
+            )}
           </View>
         ))}
       </View>
@@ -201,54 +229,52 @@ export default function ExerciseDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: Colors.canvas,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: Colors.canvas,
   },
   loadingText: {
     fontSize: 16,
-    color: "#999",
+    color: Colors.slate,
   },
   image: {
     width: "100%",
     height: 250,
-    resizeMode: "cover",
-    backgroundColor: "#f6f6f6",
+    resizeMode: "contain",
+    backgroundColor: Colors.surface,
   },
   mediaContainer: {
     position: "relative",
     width: "100%",
     height: 250,
-    backgroundColor: "#f6f6f6",
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
   placeholderImage: {
     width: "100%",
     height: "100%",
-    tintColor: "#ccc",
+    tintColor: Colors.slate,
   },
-  loadingOverlay: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#ffffffaa",
+  skeleton: {
+    width: '100%',
+    height: 250,
+    backgroundColor: Colors.tintSubtle,
   },
   header: {
     padding: 20,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
+    borderBottomColor: Colors.border,
   },
   title: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#1a1a2e",
+    color: Colors.navy,
     marginBottom: 8,
   },
   metaRow: {
@@ -259,48 +285,49 @@ const styles = StyleSheet.create({
   categoryBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 4,
+    borderRadius: Radii.pill,
     marginRight: 10,
   },
   cardioBadge: {
-    backgroundColor: "#e91e6320",
+    backgroundColor: Colors.cobaltTint,
   },
   gymBadge: {
-    backgroundColor: "#2196f320",
+    backgroundColor: Colors.tintSubtle,
   },
   categoryText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#555",
+    color: Colors.navy,
   },
   setsText: {
     fontSize: 14,
-    color: "#666",
+    color: Colors.slate,
   },
   tagRow: {
     flexDirection: "row",
     flexWrap: "wrap",
   },
   tag: {
-    backgroundColor: "#f4511e15",
-    borderRadius: 6,
+    borderRadius: Radii.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
     marginRight: 6,
+    marginBottom: 6,
   },
   tagText: {
     fontSize: 12,
-    color: "#f4511e",
     fontWeight: "600",
     textTransform: "capitalize",
   },
   stepsSection: {
     padding: 20,
+    margin: 20,
+    ...SharedStyles.surfaceCard,
   },
   stepsTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "700",
-    color: "#1a1a2e",
+    color: Colors.navy,
     marginBottom: 16,
   },
   refreshRow: {
@@ -308,58 +335,73 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 14,
   },
   refreshButton: {
-    backgroundColor: "#f4511e",
+    backgroundColor: Colors.cobalt,
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 6,
+    paddingVertical: 9,
+    borderRadius: Radii.tile,
   },
   refreshText: {
-    color: "#fff",
-    fontWeight: "600",
+    color: Colors.white,
+    fontWeight: "700",
   },
   targetBadge: {
-    backgroundColor: "#f4511e15",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    backgroundColor: Colors.navy,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radii.full,
   },
   targetBadgeText: {
-    color: "#f4511e",
-    fontWeight: "600",
+    color: Colors.white,
+    fontWeight: "700",
+    fontSize: 13,
     textTransform: "capitalize",
   },
   errorText: {
-    color: "#d9534f",
+    color: Colors.danger,
     paddingHorizontal: 20,
     paddingTop: 10,
   },
   stepRow: {
     flexDirection: "row",
-    marginBottom: 16,
     alignItems: "flex-start",
   },
-  stepCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#f4511e",
+  stepOuterCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.cobaltTint,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
-    marginTop: 0,
+  },
+  stepInnerCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.cobalt,
+    justifyContent: "center",
+    alignItems: "center",
   },
   stepNumber: {
-    color: "#fff",
-    fontWeight: "bold",
+    color: Colors.white,
+    fontWeight: "700",
     fontSize: 13,
+  },
+  stepConnector: {
+    width: 2,
+    height: 24,
+    backgroundColor: Colors.highlightBorder,
+    marginLeft: 19,
+    marginVertical: -4,
   },
   stepText: {
     fontSize: 15,
     lineHeight: 22,
-    color: "#444",
+    color: Colors.navy,
     flex: 1,
+    marginTop: 8,
   },
 });

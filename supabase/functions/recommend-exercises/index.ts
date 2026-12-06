@@ -29,11 +29,19 @@ type GoalRecommendation = {
 };
 
 type RequestBody = {
+  mode?: 'recommendations' | 'critique' | 'rest_day';
   goal?: GoalType;
   count?: number;
   fitnessLevel?: string;
   bio?: string;
   recentWorkouts?: string[];
+  musclesWorkedRecently?: string[];
+};
+
+type WorkoutCritique = {
+  strengths: string[];
+  gaps: string[];
+  suggestions: string[];
 };
 
 const corsHeaders = {
@@ -201,6 +209,88 @@ JSON schema:
 `;
 }
 
+function buildCritiquePrompt(params: {
+  recentWorkouts: string[];
+  fitnessLevel?: string;
+  bio?: string;
+}) {
+  const { recentWorkouts, fitnessLevel, bio } = params;
+  const historyText = recentWorkouts.length
+    ? recentWorkouts.join('\n')
+    : 'No recent workouts recorded.';
+
+  return `You are a certified personal trainer analyzing a user's recent workouts.
+  
+User Context:
+- Fitness Level: ${fitnessLevel || 'Unknown'}
+- Bio constraints/equipment: ${bio || 'None provided'}
+- Recent Workouts (Last 7 days):
+${historyText}
+
+Analyze their workout history and provide a critique with strengths, gaps, and suggestions for improvement.
+
+Rules:
+- Output MUST be valid JSON only (no markdown, no code fences).
+
+JSON schema:
+{
+  "strengths": string[],
+  "gaps": string[],
+  "suggestions": string[]
+}
+`;
+}
+
+function buildRestDayPrompt(params: {
+  musclesWorkedRecently: string[];
+  fitnessLevel?: string;
+}) {
+  const { musclesWorkedRecently, fitnessLevel } = params;
+  
+  return `You are a certified personal trainer suggesting active recovery exercises.
+  
+User Context:
+- Fitness Level: ${fitnessLevel || 'Unknown'}
+- Muscles Worked Recently (need recovery): ${musclesWorkedRecently.join(', ') || 'None provided'}
+
+Provide 3 to 5 light active recovery or mobility exercise recommendations that avoid stressing the recently worked muscles.
+
+Rules:
+- Output MUST be valid JSON only (no markdown, no code fences).
+- Category must be "mobility" or "cardio".
+- Include a short rationale.
+
+JSON schema:
+{
+  "recommendations": [
+    {
+      "name": string,
+      "category": "gym"|"cardio"|"mobility"|"mixed",
+      "primaryMuscles": string[] (optional),
+      "equipment": string[] (optional),
+      "sets": string (optional),
+      "duration": string (optional),
+      "steps": string[] (optional),
+      "safetyTips": string[] (optional),
+      "rationale": string (optional)
+    }
+  ]
+}
+`;
+}
+
+function sanitizeCritique(input: unknown): WorkoutCritique {
+  const obj = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const maybeStringArray = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  
+  return {
+    strengths: maybeStringArray(obj.strengths),
+    gaps: maybeStringArray(obj.gaps),
+    suggestions: maybeStringArray(obj.suggestions),
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -216,24 +306,40 @@ Deno.serve(async (req) => {
     }
 
     const body = (await req.json().catch(() => ({}))) as RequestBody;
-    if (!isGoalType(body.goal)) {
-      return jsonResponse(
-        {
-          error:
-            'Invalid goal. Expected one of: mass_gain, fat_loss, muscle_gain, strength, endurance, mobility.',
-        },
-        { status: 400 }
-      );
-    }
+    const mode = body.mode || 'recommendations';
 
-    const count = clampCount(body.count);
-    const prompt = buildPrompt({
-      goal: body.goal,
-      count,
-      fitnessLevel: body.fitnessLevel,
-      bio: body.bio,
-      recentWorkouts: body.recentWorkouts,
-    });
+    let prompt = '';
+    
+    if (mode === 'critique') {
+      prompt = buildCritiquePrompt({
+        recentWorkouts: body.recentWorkouts || [],
+        fitnessLevel: body.fitnessLevel,
+        bio: body.bio,
+      });
+    } else if (mode === 'rest_day') {
+      prompt = buildRestDayPrompt({
+        musclesWorkedRecently: body.musclesWorkedRecently || [],
+        fitnessLevel: body.fitnessLevel,
+      });
+    } else {
+      if (!isGoalType(body.goal)) {
+        return jsonResponse(
+          {
+            error:
+              'Invalid goal. Expected one of: mass_gain, fat_loss, muscle_gain, strength, endurance, mobility.',
+          },
+          { status: 400 }
+        );
+      }
+      const count = clampCount(body.count);
+      prompt = buildPrompt({
+        goal: body.goal,
+        count,
+        fitnessLevel: body.fitnessLevel,
+        bio: body.bio,
+        recentWorkouts: body.recentWorkouts,
+      });
+    }
 
     const raw = await callGemini({ apiKey, prompt });
 
@@ -245,8 +351,16 @@ Deno.serve(async (req) => {
 
     const parsed = typeof text === 'string' ? JSON.parse(text) : text;
 
-    const recommendations = sanitizeRecommendations(parsed?.recommendations);
-    return jsonResponse({ goal: body.goal, recommendations });
+    if (mode === 'critique') {
+      const critique = sanitizeCritique(parsed);
+      return jsonResponse({ critique });
+    } else if (mode === 'rest_day') {
+      const recommendations = sanitizeRecommendations(parsed?.recommendations);
+      return jsonResponse({ recommendations });
+    } else {
+      const recommendations = sanitizeRecommendations(parsed?.recommendations);
+      return jsonResponse({ goal: body.goal, recommendations });
+    }
   } catch (e) {
     return jsonResponse(
       {

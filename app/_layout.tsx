@@ -4,6 +4,7 @@ import { ActivityIndicator, View, StyleSheet } from "react-native";
 import { WorkoutProvider } from "../context/WorkoutContext";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import BottomNav from "../components/BottomNav";
+import { Colors } from "../constants/theme";
 
 const RootNavigator = () => {
   const router = useRouter();
@@ -23,25 +24,38 @@ const RootNavigator = () => {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#f4511e" />
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.canvas }}>
+        <ActivityIndicator size="large" color={Colors.cobalt} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: Colors.canvas }}>
       <Stack
         screenOptions={{
           headerStyle: {
-            backgroundColor: "#f4511e",
+            backgroundColor: Colors.canvas,
           },
-          headerTintColor: "#fff",
+          headerShadowVisible: false,
+          headerTintColor: Colors.cobalt,
           headerTitleStyle: {
-            fontWeight: "bold",
+            fontWeight: "700",
+            color: Colors.navy,
+          },
+          contentStyle: {
+            backgroundColor: Colors.canvas,
           },
         }}
       >
+        <Stack.Screen
+          name="index"
+          options={{
+            title: "AI GYM Workbook",
+            headerBackVisible: false,
+            headerLeft: () => null,
+          }}
+        />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ title: "Account" }} />
       </Stack>
