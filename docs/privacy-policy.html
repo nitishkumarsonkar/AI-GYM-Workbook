@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — GymBook AI</title>
+  <style>
+    :root {
+      --accent: #f4511e;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --bg: #f9fafb;
+      --card: #ffffff;
+      --border: #e5e7eb;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px;
+    }
+
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px 28px;
+    }
+
+    header {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.85rem;
+      color: var(--text);
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(244, 81, 30, 0.1);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    h2 {
+      margin-top: 28px;
+      margin-bottom: 10px;
+      font-size: 1.2rem;
+      color: var(--text);
+    }
+
+    p, li {
+      font-size: 0.98rem;
+      color: #374151;
+    }
+
+    ul {
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="badge">GymBook AI</span>
+      <h1>Privacy Policy</h1>
+      <p class="meta">Effective Date: December 9, 2026 &middot; Package ID: <code>com.nitish.gymbookai</code></p>
+    </header>
+
+    <section>
+      <h2>1. Introduction</h2>
+      <p>
+        GymBook AI (<code>com.nitish.gymbookai</code>) is developed by Nitish Sonkar ("we", "our", or "us").
+        This Privacy Policy explains how we collect, use, store, and protect your information when you use the
+        GymBook AI mobile application.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Information We Collect</h2>
+      <ul>
+        <li>
+          <strong>Account Information:</strong> When you create an account or sign in, we collect your email address
+          and authentication credentials via Supabase Auth.
+        </li>
+        <li>
+          <strong>Profile &amp; Fitness Information:</strong> You may optionally provide profile details such as your
+          age, gender, bio, and fitness goals (for example, fat loss or muscle gain).
+        </li>
+        <li>
+          <strong>Workout Activity:</strong> We store your weekly workout plans and completed workout logs so you
+          can track your progress and receive tailored recommendations.
+        </li>
+        <li>
+          <strong>Local Device Storage:</strong> We use local storage (<code>AsyncStorage</code>) on your device to
+          maintain your signed-in session and temporarily cache pending workout logs or exercise media.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. How We Use Your Information</h2>
+      <ul>
+        <li>To authenticate your account and sync your workout plans and logs across sessions.</li>
+        <li>To generate goal-aware workout recommendations based on your fitness goals and recent workout history.</li>
+        <li>To display exercise instructions and instructional media.</li>
+        <li>To maintain app reliability, security, and performance.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Third-Party Services</h2>
+      <p>We rely on the following third-party services to operate GymBook AI:</p>
+      <ul>
+        <li>
+          <strong>Supabase:</strong> Used for user authentication, PostgreSQL database storage, and serverless Edge
+          Functions.
+        </li>
+        <li>
+          <strong>Google Gemini API:</strong> Accessed server-side through Supabase Edge Functions to generate
+          personalized workout suggestions.
+        </li>
+        <li>
+          <strong>ExerciseDB:</strong> Used to retrieve exercise metadata and instructional media.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Data Security &amp; Retention</h2>
+      <p>
+        All data transmitted between the GymBook AI mobile app and our backend services is encrypted in transit using
+        HTTPS/TLS. We retain your account, profile, and workout data for as long as your account remains active or as
+        needed to provide the service.
+      </p>
+    </section>
+
+    <section>
+      <h2>6. Account &amp; Data Deletion</h2>
+      <p>
+        You may request deletion of your account and all associated personal data at any time by emailing
+        <a href="mailto:nitish.sonkar.dev@gmail.com">nitish.sonkar.dev@gmail.com</a> from your registered email address
+        with the subject line <em>"GymBook AI — Account Deletion Request"</em>. We will process deletion requests
+        within a reasonable timeframe.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Children's Privacy</h2>
+      <p>
+        GymBook AI is not intended for children under the age of 13, and we do not knowingly collect personal
+        information from children under 13. If you believe a child has provided personal information, please contact
+        us so we can delete it.
+      </p>
+    </section>
+
+    <section>
+      <h2>8. Changes to This Policy</h2>
+      <p>
+        We may update this Privacy Policy from time to time. Any updates will be posted on this page with a revised
+        effective date.
+      </p>
+    </section>
+
+    <section>
+      <h2>9. Contact Us</h2>
+      <p>
+        If you have any questions or concerns about this Privacy Policy, please contact us at
+        <a href="mailto:nitish.sonkar.dev@gmail.com">nitish.sonkar.dev@gmail.com</a>.
+      </p>
+    </section>
+
+    <footer>
+      &copy; 2026 GymBook AI. All rights reserved.
+    </footer>
+  </main>
+</body>
+</html>
