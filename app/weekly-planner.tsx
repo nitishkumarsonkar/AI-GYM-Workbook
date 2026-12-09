@@ -1,21 +1,36 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
-import { Link, Stack } from 'expo-router';
-import { useWorkout } from '../context/WorkoutContext';
-import { DAY_FOCUS } from './types';
+import React, { useMemo } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Platform,
+} from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { useWorkout } from "../context/WorkoutContext";
+import { DAY_FOCUS } from "./types";
+import { Colors, Radii, SharedStyles } from "../constants/theme";
 
-// Reusing styles from index.tsx logic
-const DAYS_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAYS_ORDER = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 
 export default function WeeklyPlannerScreen() {
+  const router = useRouter();
   const { state, getExercisesByIds } = useWorkout();
-  const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
 
-  // Calculate weekly stats
   const weeklyStats = useMemo(() => {
     let totalExercises = 0;
     let activeDays = 0;
-    DAYS_ORDER.forEach(day => {
+    DAYS_ORDER.forEach((day) => {
       const count = (state.dayPlan[day] || []).length;
       if (count > 0) {
         totalExercises += count;
@@ -26,27 +41,29 @@ export default function WeeklyPlannerScreen() {
   }, [state.dayPlan]);
 
   return (
-    <ScrollView 
-      style={styles.container} 
+    <ScrollView
+      style={styles.container}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
-      <Stack.Screen options={{ 
-        title: '', 
-        headerStyle: { backgroundColor: '#f8f9fa' },
-        headerShadowVisible: false,
-        headerTintColor: '#333',
-      }} />
-      
+      <Stack.Screen
+        options={{
+          title: "",
+          headerStyle: { backgroundColor: Colors.canvas },
+          headerShadowVisible: false,
+          headerTintColor: Colors.cobalt,
+        }}
+      />
+
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Weekly Plan</Text>
-          <Text style={styles.headerSubtitle}>
-            {weeklyStats.activeDays} active days • {weeklyStats.totalExercises} exercises
-          </Text>
-        </View>
-        <View style={styles.headerIconCircle}>
-          <Text style={styles.headerIcon}>📅</Text>
+        <Text style={styles.headerTitle}>Weekly Plan</Text>
+        <View style={styles.headerPills}>
+          <View style={styles.activePill}>
+            <Text style={styles.activePillText}>{weeklyStats.activeDays} active days</Text>
+          </View>
+          <View style={styles.exercisesPill}>
+            <Text style={styles.exercisesPillText}>{weeklyStats.totalExercises} exercises</Text>
+          </View>
         </View>
       </View>
 
@@ -55,59 +72,78 @@ export default function WeeklyPlannerScreen() {
           const exercises = getExercisesByIds(state.dayPlan[day] || []);
           const isToday = day === todayName;
           const isRest = exercises.length === 0;
-          
-          // Determine status color
-          let statusColor = '#2e7d32'; // Default Green (Active Normal)
-          if (isToday) statusColor = '#f4511e'; // Orange (Today)
-          else if (isRest) statusColor = '#bdbdbd'; // Grey (Rest)
 
-          return (
-            <Link key={day} href={`/day/${day}`} asChild>
-              <TouchableOpacity 
-                activeOpacity={0.7}
-                style={[
-                  styles.card, 
-                  { borderLeftColor: statusColor },
-                  isToday && styles.cardToday,
-                  isRest && !isToday && styles.cardRest
-                ]}
+          if (isToday) {
+            return (
+              <TouchableOpacity
+                key={day}
+                activeOpacity={0.85}
+                onPress={() => router.push(`/day/${day}`)}
+                style={[styles.card, styles.cardToday]}
               >
-                <View style={styles.cardContent}>
-                  <View style={styles.cardHeader}>
-                    <View style={styles.dayContainer}>
-                      <Text style={[styles.dayName, isToday && styles.dayNameToday]}>{day}</Text>
-                      {isToday && (
-                        <View style={styles.todayBadge}>
-                          <Text style={styles.todayText}>TODAY</Text>
-                        </View>
-                      )}
+                <View style={styles.todayCardContentRow}>
+                  <View style={styles.todayCardLeft}>
+                    <View style={styles.todayBadge}>
+                      <Text style={styles.todayBadgeText}>TODAY</Text>
                     </View>
-                    <Text style={styles.focusText}>
-                      {DAY_FOCUS[day] || 'Recovery'}
+                    <Text style={styles.todayDayName}>{day}</Text>
+                    <Text style={styles.todayFocusText}>
+                      {DAY_FOCUS[day] || "Recovery"}
                     </Text>
+                    <View style={{ flex: 1 }} />
+                    <Text style={styles.todayStartText}>START TODAY →</Text>
                   </View>
-                  
-                  <View style={styles.cardFooter}>
-                    <View style={styles.statsRow}>
-                      <Text style={styles.statsIcon}>{isRest ? '🧘' : '💪'}</Text>
-                      <Text style={styles.statsText}>
-                        {isRest ? 'Rest Day' : `${exercises.length} Exercises`}
-                      </Text>
-                    </View>
-                    <View style={styles.actionButton}>
-                      <Text style={[styles.actionText, isToday && styles.actionTextToday]}>
-                        {isRest ? 'View' : 'Start'}
-                      </Text>
-                      <Text style={[styles.arrow, isToday && styles.arrowToday]}>→</Text>
-                    </View>
+                  <View style={styles.todayCardRight}>
+                    <Text style={styles.todayCountNum}>{exercises.length}</Text>
+                    <Text style={styles.todayCountLabel}>exercises</Text>
                   </View>
                 </View>
               </TouchableOpacity>
-            </Link>
+            );
+          }
+
+          return (
+            <TouchableOpacity
+              key={day}
+              activeOpacity={0.8}
+              onPress={() => router.push(`/day/${day}`)}
+              style={[
+                styles.card,
+                isRest ? styles.cardRest : styles.cardActive,
+              ]}
+            >
+              <View style={styles.cardContent}>
+                <View style={styles.cardHeader}>
+                  <View style={styles.dayContainer}>
+                    <View style={[styles.statusDot, isRest ? styles.dotRest : styles.dotActive]} />
+                    <Text style={styles.dayName}>{day}</Text>
+                  </View>
+                  <Text style={styles.focusText}>
+                    {DAY_FOCUS[day] || "Recovery"}
+                  </Text>
+                </View>
+
+                <View style={styles.cardFooter}>
+                  <View style={styles.statsRow}>
+                    <Text style={styles.statsIcon}>
+                      {isRest ? "🧘" : "💪"}
+                    </Text>
+                    <Text style={styles.statsText}>
+                      {isRest ? "Rest Day" : `${exercises.length} Exercises`}
+                    </Text>
+                  </View>
+                  <View style={styles.actionButton}>
+                    <Text style={styles.actionText}>
+                      {isRest ? "View" : "Start"}
+                    </Text>
+                    <Text style={styles.arrow}>→</Text>
+                  </View>
+                </View>
+              </View>
+            </TouchableOpacity>
           );
         })}
       </View>
-      
       <View style={styles.bottomSpacer} />
     </ScrollView>
   );
@@ -116,131 +152,183 @@ export default function WeeklyPlannerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: Colors.canvas,
   },
   contentContainer: {
     padding: 20,
-    paddingTop: 10,
+    paddingBottom: 140,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   headerTitle: {
     fontSize: 28,
-    fontWeight: '800',
-    color: '#1a1a1a',
-    letterSpacing: -0.5,
+    fontWeight: "700",
+    color: Colors.navy,
+    letterSpacing: -0.3,
+    marginBottom: 12,
   },
-  headerSubtitle: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 4,
-    fontWeight: '500',
+  headerPills: {
+    flexDirection: "row",
+    gap: 8,
   },
-  headerIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+  activePill: {
+    backgroundColor: Colors.cobaltTint,
+    borderRadius: Radii.full,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
-  headerIcon: {
-    fontSize: 24,
+  activePillText: {
+    color: Colors.cobalt,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  exercisesPill: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radii.full,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  exercisesPillText: {
+    color: Colors.slate,
+    fontSize: 12,
+    fontWeight: "700",
   },
   list: {
     gap: 16,
   },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderLeftWidth: 6, // Use border directly for the indicator
-    // Other borders
-    borderTopWidth: 1,
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#eee', // More visible border
-    // Shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06, // Slightly darker shadow
-    shadowRadius: 8,
-    elevation: 3,
-    marginBottom: 0, // Using gap in list
+    borderRadius: Radii.card,
+    borderWidth: 1.5,
+    borderColor: "rgba(37, 56, 91, 0.18)",
   },
   cardToday: {
-    backgroundColor: '#fff',
-    borderColor: '#f4511e20',
-    shadowColor: '#f4511e',
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
+    height: 160,
+    backgroundColor: Colors.navy,
+    borderColor: Colors.navy,
+    ...SharedStyles.ctaShadow,
+    shadowColor: Colors.navy,
+    padding: 20,
+  },
+  todayCardContentRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flex: 1,
+  },
+  todayCardLeft: {
+    flex: 1,
+    justifyContent: "flex-start",
+  },
+  todayBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: Colors.cobalt,
+    borderRadius: Radii.full,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 6,
+  },
+  todayBadgeText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+  },
+  todayDayName: {
+    color: Colors.white,
+    fontSize: 26,
+    fontWeight: "700",
+  },
+  todayFocusText: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 13,
+    marginTop: 4,
+  },
+  todayStartText: {
+    color: Colors.periwinkle,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  todayCardRight: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  todayCountNum: {
+    fontSize: 54,
+    fontWeight: "700",
+    color: Colors.white,
+    lineHeight: 62,
+    fontVariant: ["tabular-nums"],
+  },
+  todayCountLabel: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 12,
+  },
+  cardActive: {
+    backgroundColor: Colors.surface,
+    borderLeftWidth: 5,
+    borderLeftColor: Colors.cobalt,
+    shadowColor: Colors.navy,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   cardRest: {
-    opacity: 0.9,
-    backgroundColor: '#fcfcfc',
+    backgroundColor: "#F3F1E4",
+    borderLeftWidth: 5,
+    borderLeftColor: Colors.slate,
   },
   cardContent: {
-    padding: 16,
-    paddingLeft: 12,
+    padding: 18,
   },
   cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 12,
   },
   dayContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  dotActive: {
+    backgroundColor: Colors.cobalt,
+  },
+  dotRest: {
+    backgroundColor: Colors.slate,
+    opacity: 0.4,
   },
   dayName: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#333',
-  },
-  dayNameToday: {
-    color: '#f4511e',
-  },
-  todayBadge: {
-    backgroundColor: '#f4511e15',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  todayText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#f4511e',
-    letterSpacing: 0.5,
+    fontWeight: "700",
+    color: Colors.navy,
   },
   focusText: {
-    fontSize: 13,
-    color: '#666',
-    fontWeight: '600',
-    backgroundColor: '#f5f5f5',
-    paddingHorizontal: 8,
+    fontSize: 12,
+    color: Colors.slate,
+    fontWeight: "600",
+    backgroundColor: Colors.tintSubtle,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
-    overflow: 'hidden',
+    borderRadius: Radii.pill,
+    overflow: "hidden",
   },
   cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
   statsIcon: {
@@ -248,31 +336,25 @@ const styles = StyleSheet.create({
   },
   statsText: {
     fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
+    color: Colors.slate,
+    fontWeight: "500",
   },
   actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
   },
   actionText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#999',
-  },
-  actionTextToday: {
-    color: '#f4511e',
+    fontWeight: "600",
+    color: Colors.cobalt,
   },
   arrow: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#ccc',
-  },
-  arrowToday: {
-    color: '#f4511e',
+    fontWeight: "600",
+    color: Colors.cobalt,
   },
   bottomSpacer: {
-    height: 40,
+    height: 20,
   },
 });

@@ -1,3 +1,10 @@
+- ### Logging
+  - The shared `logger` helper wraps `console` calls with timestamps and levels.
+  - Key integration points:
+    - `context/AuthContext.tsx` – records auth session detection, updates, refreshes, and sign-outs.
+    - `app/sign-in.tsx` – logs sign-in/sign-up attempts (success, failure, and email confirmation cases).
+    - `app/services/workoutService.ts` – logs exercise fetch results, weekly plan retrieval, and CRUD operations on plans.
+  - To log elsewhere: import `logger` and call `logger.info | logger.warn | logger.error` with optional metadata objects.
 # 💪 AI GYM Workbook
 
 A mobile gym application built with **React Native (Expo)** that provides day-wise exercise routines with step-by-step instructions for each exercise.
@@ -60,46 +67,59 @@ npx expo start --clear
 
 ---
 
+## 📦 Building Android APK
+
+To build a standalone `.apk` file locally that you can transfer and install directly on an Android phone:
+
+### Prerequisites
+
+- **Java 17** (JDK 17)
+- **Android SDK** (for example `~/Library/Android/sdk` on macOS)
+- **`.env`** configured with your `EXPO_PUBLIC_*` keys so they are bundled into the release build
+- **`expo.android.package`** set in `app.json` (already configured as `com.nitishsonkar.gymapp`)
+
+### Build Steps
+
+```bash
+# 1. Generate the temporary native Android project
+npx expo prebuild --platform android
+
+# 2. Build the release APK (set ANDROID_HOME to your Android SDK path)
+ANDROID_HOME="$HOME/Library/Android/sdk" ./android/gradlew -p android assembleRelease
+
+# 3. Copy the APK to dist/ and remove the temporary android/ directory
+mkdir -p dist
+cp android/app/build/outputs/apk/release/app-release.apk dist/gym-app.apk
+rm -rf android
+```
+
+The built APK will be at `dist/gym-app.apk`.
+
+### Installing on Your Phone
+
+1. Transfer `dist/gym-app.apk` to your Android device (via USB, Google Drive, etc.).
+2. Tap the `.apk` file on your phone and allow **Install unknown apps** if prompted.
+3. Open **gym-app** from your app drawer.
+
+---
+
 ## 🗄️ Supabase Setup (Optional)
 
 The app ships with **mock data** so you can run it immediately. To connect a real database:
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Run the following SQL in the **SQL Editor**:
 
-```sql
--- Create tables
-CREATE TABLE days (
-  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  name TEXT NOT NULL,
-  focus TEXT
-);
+2. Apply the database migrations from this repo.
 
-CREATE TABLE exercises (
-  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  day_id BIGINT REFERENCES days(id),
-  name TEXT NOT NULL,
-  sets TEXT,
-  image_url TEXT
-);
+   **Recommended (via Supabase CLI):**
+   - Run `supabase/migrations/*.sql` in order
+   - Then (optional) run `supabase/seed.sql` for demo data
 
-CREATE TABLE steps (
-  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  exercise_id BIGINT REFERENCES exercises(id),
-  step_order INT,
-  instruction TEXT
-);
+   **Manual (Dashboard SQL Editor):**
+   - Paste each file from `supabase/migrations/*.sql` (in timestamp order)
+   - Then (optional) paste `supabase/seed.sql`
 
--- Seed sample data
-INSERT INTO days (name, focus) VALUES
-  ('Monday', 'Chest & Triceps'),
-  ('Tuesday', 'Back & Biceps'),
-  ('Wednesday', 'Legs & Shoulders'),
-  ('Thursday', 'Rest'),
-  ('Friday', 'Full Body'),
-  ('Saturday', 'Cardio'),
-  ('Sunday', 'Rest');
-```
+   See `docs/DB_CHANGELOG.md` for a readable history of changes.
 
 3. Copy `.env.example` to `.env` and add your keys:
 
