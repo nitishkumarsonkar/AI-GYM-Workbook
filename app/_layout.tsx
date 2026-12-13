@@ -3,6 +3,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { ActivityIndicator, View, StyleSheet } from "react-native";
 import { WorkoutProvider } from "../context/WorkoutContext";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { HomeDataProvider } from "../context/HomeDataContext";
 import BottomNav from "../components/BottomNav";
 import { Colors } from "../constants/theme";
 
@@ -72,7 +73,9 @@ export default function Layout() {
   return (
     <AuthProvider>
       <WorkoutProvider>
-        <RootNavigator />
+        <HomeDataProvider>
+          <RootNavigator />
+        </HomeDataProvider>
       </WorkoutProvider>
     </AuthProvider>
   );

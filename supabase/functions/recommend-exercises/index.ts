@@ -291,12 +291,58 @@ function sanitizeCritique(input: unknown): WorkoutCritique {
   };
 }
 
+function sanitizeText(value: unknown, maxLen: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : undefined;
+}
+
+function sanitizeStringList(value: unknown, maxItems: number, maxItemLen: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().slice(0, maxItemLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+async function verifyRequestUser(req: Request): Promise<string | null> {
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error('Missing Supabase auth verification environment variables.');
+  }
+
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      Authorization: authHeader,
+      apikey: supabaseAnonKey,
+    },
+  });
+  if (!res.ok) {
+    return null;
+  }
+
+  const user = (await res.json().catch(() => null)) as { id?: unknown } | null;
+  return typeof user?.id === 'string' && user.id.length > 0 ? user.id : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
 
   try {
+    const userId = await verifyRequestUser(req);
+    if (!userId) {
+      return jsonResponse({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const apiKey = Deno.env.get('GEMINI_API_KEY');
     if (!apiKey) {
       return jsonResponse(
@@ -307,19 +353,23 @@ Deno.serve(async (req) => {
 
     const body = (await req.json().catch(() => ({}))) as RequestBody;
     const mode = body.mode || 'recommendations';
+    const safeFitnessLevel = sanitizeText(body.fitnessLevel, 50);
+    const safeBio = sanitizeText(body.bio, 500);
+    const safeRecentWorkouts = sanitizeStringList(body.recentWorkouts, 30, 120);
+    const safeMusclesWorked = sanitizeStringList(body.musclesWorkedRecently, 20, 60);
 
     let prompt = '';
     
     if (mode === 'critique') {
       prompt = buildCritiquePrompt({
-        recentWorkouts: body.recentWorkouts || [],
-        fitnessLevel: body.fitnessLevel,
-        bio: body.bio,
+        recentWorkouts: safeRecentWorkouts,
+        fitnessLevel: safeFitnessLevel,
+        bio: safeBio,
       });
     } else if (mode === 'rest_day') {
       prompt = buildRestDayPrompt({
-        musclesWorkedRecently: body.musclesWorkedRecently || [],
-        fitnessLevel: body.fitnessLevel,
+        musclesWorkedRecently: safeMusclesWorked,
+        fitnessLevel: safeFitnessLevel,
       });
     } else {
       if (!isGoalType(body.goal)) {
@@ -335,9 +385,9 @@ Deno.serve(async (req) => {
       prompt = buildPrompt({
         goal: body.goal,
         count,
-        fitnessLevel: body.fitnessLevel,
-        bio: body.bio,
-        recentWorkouts: body.recentWorkouts,
+        fitnessLevel: safeFitnessLevel,
+        bio: safeBio,
+        recentWorkouts: safeRecentWorkouts,
       });
     }
 
@@ -362,11 +412,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ goal: body.goal, recommendations });
     }
   } catch (e) {
+    console.error('[recommend-exercises] Error:', e instanceof Error ? e.message : String(e));
     return jsonResponse(
-      {
-        error: 'Failed to generate recommendations',
-        details: e instanceof Error ? e.message : String(e),
-      },
+      { error: 'Failed to generate recommendations' },
       { status: 500 }
     );
   }

@@ -4,7 +4,8 @@ Documents recurring architecture and workflow patterns for AI GYM Workbook.
 
 ## Core Patterns
 - **Auth-provider wrapper** around Expo Router stack (see `app/_layout.tsx`).
-- **Context-driven state** for workouts and authentication.
+- **Context-driven state** for workouts (`WorkoutContext`), authentication (`AuthContext`), and cached Home data (`HomeDataContext`).
+- **App file caching (stale-while-revalidate)** via `app/utils/fileCache.ts` (`app-cache/*.json` on native, AsyncStorage fallback on web) for exercises, plans, sets, day focus, user profile, workout history, and all Home screen values (`home_<userId>.json`), avoiding redundant server fetches when switching between tabs such as Planner and Home.
 - **Supabase as single source** for exercises, plans, and user profiles.
 
 ## AI Recommendations Pattern

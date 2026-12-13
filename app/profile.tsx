@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,7 +14,9 @@ import { Stack } from "expo-router";
 import { useAuth } from "../context/AuthContext";
 import { UserProfile } from "./services/authService";
 import { logger } from "../utils/logger";
+import { showAlert } from "../utils/alert";
 import { Colors, Radii, SharedStyles } from "../constants/theme";
+import { formatTitleCase } from "./utils/formatters";
 
 const genderOptions: NonNullable<UserProfile["gender"]>[] = [
   "male",
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
   const [formState, setFormState] = useState<UserProfile>({});
   const [saving, setSaving] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -73,6 +75,7 @@ export default function ProfileScreen() {
     field: K,
     value: UserProfile[K],
   ) => {
+    setFormError(null);
     setFormState((prev) => ({
       ...prev,
       [field]: value,
@@ -92,10 +95,25 @@ export default function ProfileScreen() {
 
   const handleSave = async () => {
     if (!user?.id) return;
+
+    const trimmedName = formState.display_name?.trim() ?? "";
+    if (!trimmedName) {
+      setFormError("Display Name cannot be empty.");
+      return;
+    }
+
+    if (formState.age !== null && formState.age !== undefined) {
+      if (!Number.isInteger(formState.age) || formState.age < 13 || formState.age > 120) {
+        setFormError("Age must be a whole number between 13 and 120.");
+        return;
+      }
+    }
+
+    setFormError(null);
     setSaving(true);
     try {
       const payload: UserProfile = {
-        display_name: formState.display_name?.trim() ?? null,
+        display_name: trimmedName,
         age: formState.age ?? null,
         gender: formState.gender ?? null,
         bio: formState.bio?.trim() ?? null,
@@ -104,11 +122,11 @@ export default function ProfileScreen() {
         goals: formState.goals ?? null,
       };
       await upsertProfile(payload);
-      Alert.alert("Profile updated");
+      showAlert("Profile updated");
       logger.info("Profile saved via UI", { userId: user.id });
       setIsEditOpen(false); // Close edit form on save
     } catch (error) {
-      Alert.alert("Unable to save profile", "Please try again later.");
+      showAlert("Unable to save profile", "Please try again later.");
       logger.error("Profile save failed", { error, userId: user.id });
     } finally {
       setSaving(false);
@@ -121,14 +139,14 @@ export default function ProfileScreen() {
 
     return [
       { label: "Email", value: user?.email ?? "-" },
-      { label: "Name", value: profile?.display_name ?? "Not set" },
+      { label: "Name", value: profile?.display_name?.trim() || "Not set" },
       {
         label: "Age",
         value: profile?.age ? `${profile.age} years` : "Not set",
       },
       {
         label: "Gender",
-        value: profile?.gender?.replace(/_/g, " ") ?? "Not set",
+        value: profile?.gender ? formatTitleCase(profile.gender) : "Not set",
       },
       {
         label: "Fitness Level",
@@ -161,8 +179,8 @@ export default function ProfileScreen() {
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarInitials}>{initials}</Text>
           </View>
-          <Text style={styles.avatarName}>{profile?.display_name || user?.email || "User"}</Text>
-          {profile?.display_name && (
+          <Text style={styles.avatarName}>{profile?.display_name?.trim() || user?.email || "User"}</Text>
+          {Boolean(profile?.display_name?.trim()) && (
             <Text style={styles.avatarEmail}>{user?.email}</Text>
           )}
         </View>
@@ -256,13 +274,11 @@ export default function ProfileScreen() {
             <Text style={styles.inputLabel}>Age</Text>
             <TextInput
               style={styles.input}
-              value={formState.age ? String(formState.age) : ""}
-              onChangeText={(text) =>
-                handleChange(
-                  "age",
-                  text ? Number(text.replace(/[^0-9]/g, "")) : null,
-                )
-              }
+              value={formState.age != null ? String(formState.age) : ""}
+              onChangeText={(text) => {
+                const digits = text.replace(/[^0-9]/g, "");
+                handleChange("age", digits ? Number(digits) : null);
+              }}
               keyboardType="numeric"
               placeholder="25"
               editable={isEditable}
@@ -288,7 +304,7 @@ export default function ProfileScreen() {
                         isSelected && styles.genderChipTextSelected,
                       ]}
                     >
-                      {option.replace(/_/g, " ")}
+                      {formatTitleCase(option)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -352,7 +368,11 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {isEditable && (
+        {isEditOpen && formError ? (
+          <Text style={styles.formErrorText}>{formError}</Text>
+        ) : null}
+
+        {isEditOpen && isEditable && (
           <TouchableOpacity
             style={[
               styles.primaryButton,
@@ -585,6 +605,13 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
+  },
+  formErrorText: {
+    color: Colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 10,
+    textAlign: "center",
   },
   secondaryButton: {
     paddingVertical: 16,

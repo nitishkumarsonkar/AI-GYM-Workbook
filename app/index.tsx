@@ -6,29 +6,15 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
-import { Link, Stack, useRouter } from "expo-router";
+import { Link, Stack, useFocusEffect, useRouter } from "expo-router";
 import { FontAwesome6 } from "@expo/vector-icons";
-import {
-  FitnessLevel,
-  GoalRecommendation,
-  GoalType,
-  getTodayName,
-  DAY_FOCUS,
-} from "./types";
-import {
-  getGoalRecommendations,
-  getWorkoutCritique,
-  getRestDaySuggestions,
-} from "./services/recommendationService";
-import { logger } from "../utils/logger";
+import { GoalType, getTodayName } from "./types";
+import { formatSetsDisplay, formatTitleCase } from "./utils/formatters";
 import { useAuth } from "../context/AuthContext";
 import { useWorkout } from "../context/WorkoutContext";
-import { fetchWorkoutLogsLast7Days } from "./services/workoutLogService";
-import {
-  recommendToday,
-  TodayRecommendation,
-} from "./recommendation/recommendationEngine";
+import { useHomeData } from "../context/HomeDataContext";
 import {
   Colors,
   Radii,
@@ -51,7 +37,7 @@ type QuickTileProps = {
   icon: string;
   href:
     | "/todays-workout"
-    | "/exercise-library"
+    | "/exercises"
     | "/weekly-planner"
     | "/history";
   highlighted?: boolean;
@@ -59,7 +45,7 @@ type QuickTileProps = {
 
 function QuickTile({ title, icon, href, highlighted }: QuickTileProps) {
   return (
-    <Link href={href} asChild>
+    <Link href={href} asChild style={styles.quickTileLink}>
       <TouchableOpacity
         activeOpacity={0.8}
         style={[styles.quickTile, highlighted && styles.quickTileHighlighted]}
@@ -85,46 +71,40 @@ function QuickTile({ title, icon, href, highlighted }: QuickTileProps) {
 
 // ─── Home Screen ──────────────────────────────────────────────────────────────
 
-type WorkoutCritique = {
-  strengths: string[];
-  gaps: string[];
-  suggestions: string[];
-};
-
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, profile } = useAuth();
-  const { state, isOffline } = useWorkout();
+  const { user } = useAuth();
+  const { isOffline } = useWorkout();
+  const {
+    isRefreshing,
+    displayName,
+    todayFocus,
+    todaysExerciseCount,
+    isRestDay,
+    streak,
+    weeklyLogsCount,
+    todayEngineRecs,
+    engineLoading,
+    engineError,
+    selectedGoal,
+    recommendations,
+    goalLoading: isLoading,
+    goalError: error,
+    restSuggestions,
+    restLoading,
+    restError,
+    critique,
+    critiqueLoaded,
+    critiqueLoading,
+    critiqueError,
+    ensureHomeDataLoaded,
+    refreshHomeData,
+    selectAndLoadGoalRecommendations,
+    loadRestSuggestionsIfNeeded,
+    loadWeeklyCritique,
+  } = useHomeData();
 
   const todayName = getTodayName();
-  const todayFocus = DAY_FOCUS[todayName] ?? "Full Body";
-  const isRestDay = todayFocus.toLowerCase().includes("rest");
-
-  // ── Goal Recommendations (Gemini) ──
-  const [selectedGoal, setSelectedGoal] = React.useState<GoalType | null>(null);
-  const [recommendations, setRecommendations] = React.useState<GoalRecommendation[]>([]);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  // ── Stats ──
-  const [streak, setStreak] = React.useState(0);
-  const [weeklyLogsCount, setWeeklyLogsCount] = React.useState(0);
-
-  // ── Local Engine Recommendations ──
-  const [todayEngineRecs, setTodayEngineRecs] = React.useState<TodayRecommendation[]>([]);
-  const [engineLoading, setEngineLoading] = React.useState(false);
-  const [engineError, setEngineError] = React.useState<string | null>(null);
-
-  // ── Workout Critique (Gemini) ──
-  const [critique, setCritique] = React.useState<WorkoutCritique | null>(null);
-  const [critiqueLoading, setCritiqueLoading] = React.useState(false);
-  const [critiqueError, setCritiqueError] = React.useState<string | null>(null);
-  const [critiqueLoaded, setCritiqueLoaded] = React.useState(false);
-
-  // ── Rest Day Suggestions (Gemini) ──
-  const [restSuggestions, setRestSuggestions] = React.useState<GoalRecommendation[]>([]);
-  const [restLoading, setRestLoading] = React.useState(false);
-  const [restError, setRestError] = React.useState<string | null>(null);
 
   const GOALS: Array<{ key: GoalType; label: string }> = [
     { key: "mass_gain", label: "Mass Gain" },
@@ -135,199 +115,20 @@ export default function HomeScreen() {
     { key: "mobility", label: "Mobility" },
   ];
 
-  // Count exercises planned for today
-  const todaysExerciseCount = (state.dayPlan[todayName] ?? []).length;
-
-  // ── Load Goal Recommendations (Gemini) ──
-  const loadRecommendations = React.useCallback(
-    async (goal: GoalType) => {
-      try {
-        setSelectedGoal(goal);
-        setIsLoading(true);
-        setError(null);
-        setRecommendations([]);
-
-        let recentWorkouts: string[] = [];
-        const fitnessLevel = profile?.fitness_level as string | undefined;
-        const bio = profile?.bio as string | undefined;
-
-        if (user?.id) {
-          const logs = await fetchWorkoutLogsLast7Days({
-            userId: user.id,
-            today: new Date(),
-          });
-
-          recentWorkouts = logs.map((log) => {
-            const exerciseName =
-              state.exercises.find((e) => e.id === log.exercise_id)?.name ??
-              `Exercise #${log.exercise_id}`;
-            return `${log.performed_at}: ${exerciseName} (Intensity: ${log.intensity ?? "unknown"})`;
-          });
-        }
-
-        const recs = await getGoalRecommendations({
-          goal,
-          count: 5,
-          fitnessLevel,
-          bio,
-          recentWorkouts,
-        });
-        setRecommendations(recs);
-        logger.info("Goal recommendations loaded", { goal, count: recs.length });
-      } catch (e) {
-        logger.error("Goal recommendations failed", { goal, error: e });
-        setError("Could not load recommendations. Please try again.");
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [user?.id, profile, state.exercises],
+  useFocusEffect(
+    React.useCallback(() => {
+      ensureHomeDataLoaded();
+    }, [ensureHomeDataLoaded]),
   );
-
-  // ── Load Local Engine Recommendations ──
-  const loadTodayEngineRecs = React.useCallback(async () => {
-    if (!user?.id) return;
-
-    try {
-      setEngineLoading(true);
-      setEngineError(null);
-
-      const profileGoal = profile?.goals?.[0] as GoalType | undefined;
-      const goal: GoalType = selectedGoal ?? profileGoal ?? "fat_loss";
-      const fitnessLevel: FitnessLevel =
-        (profile?.fitness_level as FitnessLevel | undefined) ?? "beginner";
-
-      const logs = await fetchWorkoutLogsLast7Days({
-        userId: user.id,
-        today: new Date(),
-      });
-      setWeeklyLogsCount(logs.length);
-
-      const todayDate = new Date();
-      let newStreak = 0;
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(todayDate);
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().slice(0, 10);
-        if (logs.some((l) => l.performed_at === dateStr)) {
-          newStreak++;
-        } else {
-          break;
-        }
-      }
-      setStreak(newStreak);
-
-      const recs = recommendToday({
-        goal,
-        fitnessLevel,
-        logsLast7d: logs,
-        exercises: state.exercises,
-        today: new Date(),
-      });
-
-      setTodayEngineRecs(recs);
-    } catch (e) {
-      logger.error("Failed to load engine recommendations", { error: e });
-      setEngineError("Could not load today's recommendations.");
-    } finally {
-      setEngineLoading(false);
-    }
-  }, [
-    user?.id,
-    profile?.goals,
-    profile?.fitness_level,
-    selectedGoal,
-    state.exercises,
-  ]);
-
-  React.useEffect(() => {
-    loadTodayEngineRecs();
-  }, [loadTodayEngineRecs]);
-
-  // ── Load Workout Critique ──
-  const loadCritique = React.useCallback(async () => {
-    if (!user?.id) return;
-    try {
-      setCritiqueLoading(true);
-      setCritiqueError(null);
-
-      const logs = await fetchWorkoutLogsLast7Days({
-        userId: user.id,
-        today: new Date(),
-      });
-
-      const recentWorkouts = logs.map((log) => {
-        const exerciseName =
-          state.exercises.find((e) => e.id === log.exercise_id)?.name ??
-          `Exercise #${log.exercise_id}`;
-        return `${log.performed_at}: ${exerciseName} (Intensity: ${log.intensity ?? "unknown"})`;
-      });
-
-      const result = await getWorkoutCritique({
-        recentWorkouts,
-        fitnessLevel: profile?.fitness_level ?? undefined,
-        bio: profile?.bio ?? undefined,
-      });
-
-      setCritique(result);
-      setCritiqueLoaded(true);
-      logger.info("Workout critique loaded");
-    } catch (e) {
-      logger.error("Failed to load workout critique", { error: e });
-      setCritiqueError("Could not load your weekly analysis. Try again later.");
-    } finally {
-      setCritiqueLoading(false);
-    }
-  }, [user?.id, profile, state.exercises]);
-
-  // ── Load Rest Day Suggestions ──
-  const loadRestDaySuggestions = React.useCallback(async () => {
-    if (!user?.id) return;
-    try {
-      setRestLoading(true);
-      setRestError(null);
-
-      const logs = await fetchWorkoutLogsLast7Days({
-        userId: user.id,
-        today: new Date(),
-      });
-      const today = new Date();
-      const recentMuscles = new Set<string>();
-      logs.forEach((log) => {
-        const daysAgo =
-          (today.getTime() - new Date(log.performed_at + "T00:00:00Z").getTime()) /
-          (1000 * 60 * 60 * 24);
-        if (daysAgo <= 2) {
-          const ex = state.exercises.find((e) => e.id === log.exercise_id);
-          ex?.tags.forEach((t) => recentMuscles.add(t));
-          if (ex?.target_muscle) recentMuscles.add(ex.target_muscle);
-        }
-      });
-
-      const recs = await getRestDaySuggestions({
-        musclesWorkedRecently: Array.from(recentMuscles),
-        fitnessLevel: profile?.fitness_level ?? undefined,
-      });
-      setRestSuggestions(recs);
-      logger.info("Rest day suggestions loaded", { count: recs.length });
-    } catch (e) {
-      logger.error("Failed to load rest day suggestions", { error: e });
-      setRestError("Could not load recovery suggestions.");
-    } finally {
-      setRestLoading(false);
-    }
-  }, [user?.id, profile, state.exercises]);
 
   React.useEffect(() => {
     if (isRestDay && user?.id) {
-      loadRestDaySuggestions();
+      loadRestSuggestionsIfNeeded();
     }
-  }, [isRestDay, user?.id]);
+  }, [isRestDay, user?.id, loadRestSuggestionsIfNeeded]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  const displayName =
-    profile?.display_name || user?.email?.split("@")[0] || "Athlete";
 
   const today = new Date();
   const days = [
@@ -356,7 +157,19 @@ export default function HomeScreen() {
   const dateString = `${days[today.getDay()]}, ${today.getDate()} ${months[today.getMonth()]}`;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        user ? (
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={refreshHomeData}
+            tintColor={Colors.cobalt}
+          />
+        ) : undefined
+      }
+    >
       <Stack.Screen
         options={{
           title: "AI GYM Workbook",
@@ -467,24 +280,20 @@ export default function HomeScreen() {
         ]}
       />
 
-      {/* ── Quick Access Horizontal Strip ── */}
+      {/* ── Quick Access Strip ── */}
       <View style={styles.sectionSpacing}>
         <SectionLabel>QUICK ACCESS</SectionLabel>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickStrip}
-        >
+        <View style={styles.quickStrip}>
           <QuickTile
             title="Today"
             icon="play"
             href="/todays-workout"
             highlighted
           />
-          <QuickTile title="Library" icon="book-open" href="/exercise-library" />
+          <QuickTile title="Exercises" icon="book-open" href="/exercises" />
           <QuickTile title="Planner" icon="calendar-days" href="/weekly-planner" />
           <QuickTile title="History" icon="clock-rotate-left" href="/history" />
-        </ScrollView>
+        </View>
       </View>
 
       {/* ── Primary Floating-Style CTA ── */}
@@ -544,7 +353,7 @@ export default function HomeScreen() {
           {!restLoading && restSuggestions.length === 0 && !restError && (
             <TouchableOpacity
               style={styles.secondaryButton}
-              onPress={loadRestDaySuggestions}
+              onPress={() => loadRestSuggestionsIfNeeded({ force: true })}
               accessibilityRole="button"
             >
               <Text style={styles.secondaryButtonText}>
@@ -570,7 +379,7 @@ export default function HomeScreen() {
               <TouchableOpacity
                 key={g.key}
                 style={[styles.goalChip, active && styles.goalChipActive]}
-                onPress={() => loadRecommendations(g.key)}
+                onPress={() => selectAndLoadGoalRecommendations(g.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >
@@ -594,7 +403,9 @@ export default function HomeScreen() {
             </Text>
             <TouchableOpacity
               style={styles.regenButton}
-              onPress={() => loadRecommendations(selectedGoal)}
+              onPress={() =>
+                selectAndLoadGoalRecommendations(selectedGoal, { force: true })
+              }
               disabled={isLoading}
               accessibilityRole="button"
             >
@@ -688,31 +499,37 @@ export default function HomeScreen() {
         {todayEngineRecs.length > 0 ? (
           <View style={styles.dividerList}>
             {todayEngineRecs.map((r, idx) => (
-              <View
+              <TouchableOpacity
                 key={r.exercise.id}
                 style={[
                   styles.listRow,
                   idx < todayEngineRecs.length - 1 && styles.listRowBorder,
                 ]}
+                onPress={() => router.push(`/exercise/${r.exercise.id}`)}
+                activeOpacity={0.7}
               >
                 <View style={styles.recommendationHeader}>
-                  <Text style={styles.recommendationName}>{r.exercise.name}</Text>
+                  <Text style={styles.recommendationName}>
+                    {formatTitleCase(r.exercise.name)}
+                  </Text>
                   <View style={styles.categoryBadge}>
                     <Text style={styles.categoryBadgeText}>
                       {r.exercise.category}
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.recommendationMeta}>{r.exercise.sets}</Text>
+                <Text style={styles.recommendationMeta}>
+                  {formatSetsDisplay(r.exercise.sets)}
+                </Text>
                 {r.reasons.length > 0 && (
                   <Text style={styles.reasonText}>{r.reasons.join(" · ")}</Text>
                 )}
                 {r.alternative ? (
                   <Text style={styles.recommendationMeta}>
-                    Alternative: {r.alternative.name}
+                    Alternative: {formatTitleCase(r.alternative.name)}
                   </Text>
                 ) : null}
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         ) : null}
@@ -730,7 +547,7 @@ export default function HomeScreen() {
           {!critiqueLoaded && !critiqueLoading && (
             <TouchableOpacity
               style={styles.regenButton}
-              onPress={loadCritique}
+              onPress={() => loadWeeklyCritique()}
               accessibilityRole="button"
             >
               <Text style={styles.regenButtonText}>Analyse My Week</Text>
@@ -780,7 +597,7 @@ export default function HomeScreen() {
               )}
               <TouchableOpacity
                 style={[styles.regenButton, { marginTop: 8, alignSelf: "flex-start" }]}
-                onPress={loadCritique}
+                onPress={() => loadWeeklyCritique({ force: true })}
                 disabled={critiqueLoading}
                 accessibilityRole="button"
               >
@@ -896,13 +713,19 @@ const styles = StyleSheet.create({
     color: Colors.navy,
   },
   quickStrip: {
+    flexDirection: "row",
     gap: 10,
-    paddingRight: 4,
+    width: "100%",
+  },
+  quickTileLink: {
+    flex: 1,
+    minWidth: 0,
   },
   quickTile: {
-    width: 88,
+    flex: 1,
+    width: "100%",
     paddingVertical: 14,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     borderRadius: Radii.tile,
     backgroundColor: Colors.surface,
     borderWidth: 1,

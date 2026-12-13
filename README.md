@@ -76,7 +76,7 @@ To build a standalone `.apk` file locally that you can transfer and install dire
 - **Java 17** (JDK 17)
 - **Android SDK** (for example `~/Library/Android/sdk` on macOS)
 - **`.env`** configured with your `EXPO_PUBLIC_*` keys so they are bundled into the release build
-- **`expo.android.package`** set in `app.json` (already configured as `com.nitishsonkar.gymapp`)
+- **`expo.android.package`** set in `app.json` (already configured as `com.nitish.gymbookai`)
 
 ### Build Steps
 
@@ -99,7 +99,83 @@ The built APK will be at `dist/gym-app.apk`.
 
 1. Transfer `dist/gym-app.apk` to your Android device (via USB, Google Drive, etc.).
 2. Tap the `.apk` file on your phone and allow **Install unknown apps** if prompted.
-3. Open **gym-app** from your app drawer.
+3. Open **GymBook AI** from your app drawer.
+
+---
+
+## 🚀 Publishing to Google Play Store (EAS Build)
+
+This project is configured with [eas.json](eas.json) for cloud Android App Bundle (`.aab`) builds targeting Google Play (`com.nitish.gymbookai`).
+
+### 1. Prerequisites
+
+- [Google Play Console](https://play.google.com/console) developer account
+- [Expo](https://expo.dev) account
+- EAS CLI installed and authenticated:
+
+```bash
+npm install -g eas-cli
+eas login
+```
+
+### 2. Pre-Build Checks
+
+Verify TypeScript and Expo dependencies before building:
+
+```bash
+npx tsc --noEmit
+npx -y expo-doctor
+```
+
+> **Note:** Keep `react` and `react-dom` pinned to the exact version expected by `react-native-renderer` (currently `19.1.0`) and keep `package-lock.json` tracked in git so EAS cloud builds resolve deterministic versions.
+
+### 3. Configure EAS Environment Variables
+
+Push only your `EXPO_PUBLIC_*` variables to the EAS `production` environment (never push `GEMINI_API_KEY` to the client build — keep it in Supabase Edge Function secrets):
+
+```bash
+grep '^EXPO_PUBLIC_' .env > .env.eas
+eas env:push production --path .env.eas --force
+rm .env.eas
+```
+
+### 4. Build the Production `.aab`
+
+```bash
+eas build --platform android --profile production
+```
+
+- `eas.json` uses `"appVersionSource": "remote"` and `"autoIncrement": true`, so EAS automatically increments Android `versionCode` on each production build.
+- On your first build, allow EAS to generate and manage your Android Keystore.
+- Download the generated `.aab` from the build URL printed in the terminal (or from your Expo dashboard).
+
+*(Optional: run `eas build --platform android --profile preview` to generate a testable `.apk`.)*
+
+### 5. Google Play Console Setup & Release
+
+1. **Create the app** in Google Play Console (**GymBook AI**, App, Free/Paid).
+2. **Complete App content declarations** (**Policy and programmes → App content**):
+   - **Privacy Policy:** Publicly hosted privacy policy URL.
+   - **App Access:** Provide demo login credentials so Google reviewers can sign in past `sign-in.tsx`.
+   - **Data Safety:** Declare email/auth, user profile fields, and workout logs transmitted over HTTPS to Supabase.
+   - **Content Rating & Target Audience:** Complete the IARC questionnaire and age-group selection.
+3. **Complete Main Store Listing** (**Grow users → Store presence → Main store listing**):
+   - Short description (max 80 chars) & Full description (max 4,000 chars)
+   - App icon (`512 × 512 px` PNG), Feature graphic (`1024 × 500 px`), and at least 2 phone screenshots.
+4. **Upload & Test:**
+   - Upload the `.aab` under **Testing → Internal testing** (or **Closed testing**).
+   - In **Testers**, check your email list, click **Save**, and publish the release.
+   - *(New personal Play Developer accounts require **12 testers opted-in for 14 consecutive days** in Closed testing before applying for Production.)*
+5. **Promote to Production:**
+   - Once testing is complete, promote the tested release to **Production** and click **Send changes for review**.
+
+### 6. Debugging Release Crashes
+
+If a Play Store / release build crashes on a physical device, connect via USB or Android **Wireless debugging** (`adb pair` / `adb connect`) and inspect logs:
+
+```bash
+~/Library/Android/sdk/platform-tools/adb logcat -d | grep -iE "AndroidRuntime|ReactNativeJS|FATAL EXCEPTION|gymbookai" | tail -n 50
+```
 
 ---
 

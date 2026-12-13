@@ -17,7 +17,9 @@ import {
   getExerciseDetailWithMedia,
   ExerciseMediaDetail,
 } from "../services/exerciseMediaService";
+import { fetchExerciseByIdFromDb } from "../services/workoutService";
 import { Colors, Radii, SharedStyles } from "../../constants/theme";
+import { formatSetsDisplay, formatTitleCase } from "../utils/formatters";
 
 const getTagStyle = (tag: string) => {
   const t = tag.toLowerCase();
@@ -30,8 +32,9 @@ const getTagStyle = (tag: string) => {
 
 export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getExerciseById } = useWorkout();
+  const { getExerciseById, upsertExercise } = useWorkout();
   const exercise = getExerciseById(Number(id));
+  const [fetchingExercise, setFetchingExercise] = useState(false);
   const [detail, setDetail] = useState<ExerciseMediaDetail | null>(null);
   const [mediaUri, setMediaUri] = useState<string | null>(
     exercise?.image_url ?? null,
@@ -41,12 +44,16 @@ export default function ExerciseDetailScreen() {
   const pulseAnim = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {toValue: 0.9, duration: 800, useNativeDriver: true}),
         Animated.timing(pulseAnim, {toValue: 0.4, duration: 800, useNativeDriver: true})
       ])
-    ).start();
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+    };
   }, [pulseAnim]);
 
   const loadExercise = useCallback(
@@ -67,7 +74,9 @@ export default function ExerciseDetailScreen() {
           setMediaUri(resolvedUri);
           if (!resolvedUri) {
             setError(
-              "No image available for this exercise yet. Try Refresh Media.",
+              forceRefresh
+                ? "No demonstration media found on ExerciseDB for this exercise."
+                : "No image available for this exercise yet. Try Refresh Media.",
             );
           }
         } else {
@@ -87,6 +96,28 @@ export default function ExerciseDetailScreen() {
   );
 
   useEffect(() => {
+    if (exercise) return;
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId)) return;
+
+    let active = true;
+    setFetchingExercise(true);
+    fetchExerciseByIdFromDb(numericId)
+      .then((fetched) => {
+        if (active && fetched) {
+          upsertExercise(fetched);
+        }
+      })
+      .finally(() => {
+        if (active) setFetchingExercise(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [exercise, id, upsertExercise]);
+
+  useEffect(() => {
     loadExercise();
   }, [loadExercise]);
 
@@ -94,7 +125,11 @@ export default function ExerciseDetailScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ title: "Exercise" }} />
-        <Text style={styles.loadingText}>Exercise not found</Text>
+        {fetchingExercise ? (
+          <ActivityIndicator size="small" color={Colors.cobalt} />
+        ) : (
+          <Text style={styles.loadingText}>Exercise not found</Text>
+        )}
       </View>
     );
   }
@@ -109,7 +144,7 @@ export default function ExerciseDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
-      <Stack.Screen options={{ title: exercise.name }} />
+      <Stack.Screen options={{ title: formatTitleCase(exercise.name) }} />
 
       {/* Image / GIF */}
       <View style={styles.mediaContainer}>
@@ -164,7 +199,7 @@ export default function ExerciseDetailScreen() {
         </TouchableOpacity>
         {targetMuscle && (
           <View style={styles.targetBadge}>
-            <Text style={styles.targetBadgeText}>🎯 {targetMuscle}</Text>
+            <Text style={styles.targetBadgeText}>🎯 {formatTitleCase(targetMuscle)}</Text>
           </View>
         )}
       </View>
@@ -173,7 +208,7 @@ export default function ExerciseDetailScreen() {
 
       {/* Header Info */}
       <View style={styles.header}>
-        <Text style={styles.title}>{exercise.name}</Text>
+        <Text style={styles.title}>{formatTitleCase(exercise.name)}</Text>
         <View style={styles.metaRow}>
           <View
             style={[
@@ -221,7 +256,7 @@ export default function ExerciseDetailScreen() {
         ))}
       </View>
 
-      <View style={{ height: 40 }} />
+      <View style={{ height: 100 }} />
     </ScrollView>
   );
 }
@@ -258,7 +293,7 @@ const styles = StyleSheet.create({
   placeholderImage: {
     width: "100%",
     height: "100%",
-    tintColor: Colors.slate,
+    resizeMode: "contain",
   },
   skeleton: {
     width: '100%',

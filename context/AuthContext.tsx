@@ -1,6 +1,7 @@
 import { Session, User } from "@supabase/supabase-js";
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -10,13 +11,15 @@ import React, {
 import { supabase } from "../lib/supabase";
 import {
   ensureUserProfile,
-  getSessionUser,
   getUserProfile,
   signOut,
   updateUserProfile,
   UserProfile,
 } from "../app/services/authService";
+import { readJsonCache, writeJsonCache } from "../app/utils/fileCache";
 import { logger } from "../utils/logger";
+
+const getProfileCacheKey = (userId: string) => `profile_${userId}`;
 
 type AuthContextValue = {
   user: User | null;
@@ -39,36 +42,107 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
+  const fetchAndSetProfile = useCallback(async (userId: string) => {
+    let hadCachedProfile = false;
+    try {
+      setProfileLoading(true);
+      const cached = await readJsonCache<UserProfile>(getProfileCacheKey(userId));
+      if (cached) {
+        hadCachedProfile = true;
+        setProfile((prev) => prev ?? cached);
+      }
+
+      const { data, error } = await getUserProfile(userId);
+      if (error) {
+        logger.error("Failed to load user profile", { error, userId });
+        if (!hadCachedProfile) {
+          setProfile(null);
+        }
+        return;
+      }
+      const nextProfile = data as UserProfile;
+      setProfile(nextProfile);
+      writeJsonCache(getProfileCacheKey(userId), nextProfile).catch((cacheErr) =>
+        logger.warn("Failed to persist profile file cache", { error: cacheErr, userId }),
+      );
+      logger.info("User profile loaded", { userId });
+    } catch (error) {
+      logger.error("Exception loading user profile", { error, userId });
+      if (!hadCachedProfile) {
+        setProfile(null);
+      }
+    } finally {
+      setProfileLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    let active = true;
+    let latestUserId: string | null = null;
+
     const setup = async () => {
       setIsLoading(true);
-      const {
-        data: { session: initialSession },
-      } = await supabase.auth.getSession();
-      setSession(initialSession);
-      setUser(initialSession?.user ?? null);
-      if (initialSession?.user) {
-        logger.info("Auth session detected", {
-          userId: initialSession.user.id,
-        });
-        await ensureUserProfile(initialSession.user.id);
-        await fetchAndSetProfile(initialSession.user.id);
+      try {
+        const {
+          data: { session: initialSession },
+        } = await supabase.auth.getSession();
+        if (!active) return;
+
+        setSession(initialSession);
+        setUser(initialSession?.user ?? null);
+        if (initialSession?.user) {
+          logger.info("Auth session detected", {
+            userId: initialSession.user.id,
+          });
+          await ensureUserProfile(initialSession.user.id);
+          if (!active) return;
+          await fetchAndSetProfile(initialSession.user.id);
+        }
+      } catch (error) {
+        logger.error("Failed to initialize auth session", { error });
+        if (active) {
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
       }
-      setIsLoading(false);
     };
 
     setup();
 
+    // Must stay synchronous: auth-js awaits this callback while holding its auth lock,
+    // and any Supabase query needs that same lock. Awaiting one here deadlocks the client.
     const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, currentSession) => {
+      (event, currentSession) => {
+        if (!active || event === "INITIAL_SESSION") return;
+
+        latestUserId = currentSession?.user?.id ?? null;
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
         if (currentSession?.user) {
           logger.info("Auth session updated", {
             userId: currentSession.user.id,
+            event,
           });
-          ensureUserProfile(currentSession.user.id);
-          fetchAndSetProfile(currentSession.user.id);
+          if (event === "TOKEN_REFRESHED") return;
+          const userId = currentSession.user.id;
+          setTimeout(async () => {
+            if (!active || latestUserId !== userId) return;
+            try {
+              await ensureUserProfile(userId);
+              if (!active || latestUserId !== userId) return;
+              await fetchAndSetProfile(userId);
+            } catch (error) {
+              logger.error("Failed to sync profile on auth change", {
+                error,
+                userId,
+              });
+            }
+          }, 0);
         } else {
           logger.info("Auth session cleared");
           setProfile(null);
@@ -77,74 +151,69 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     );
 
     return () => {
+      active = false;
       subscription.subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchAndSetProfile]);
 
-  const refreshSession = async () => {
+  const refreshSession = useCallback(async () => {
     setIsLoading(true);
-    const currentUser = await getSessionUser();
-    const {
-      data: { session: currentSession },
-    } = await supabase.auth.getSession();
-    setUser(currentUser);
-    setSession(currentSession);
-    logger.info("Session refreshed", { userId: currentUser?.id ?? null });
-    if (currentUser?.id) {
-      await fetchAndSetProfile(currentUser.id);
-    }
-    setIsLoading(false);
-  };
-
-  const fetchAndSetProfile = async (userId: string) => {
     try {
-      setProfileLoading(true);
-      const { data, error } = await getUserProfile(userId);
-      if (error) {
-        logger.error("Failed to load user profile", { error, userId });
+      const {
+        data: { session: currentSession },
+      } = await supabase.auth.getSession();
+      const currentUser = currentSession?.user ?? null;
+      setUser(currentUser);
+      setSession(currentSession);
+      logger.info("Session refreshed", { userId: currentUser?.id ?? null });
+      if (currentUser?.id) {
+        await fetchAndSetProfile(currentUser.id);
+      } else {
         setProfile(null);
-        return;
       }
-      setProfile(data as UserProfile);
-      logger.info("User profile loaded", { userId });
     } catch (error) {
-      logger.error("Exception loading user profile", { error, userId });
-      setProfile(null);
+      logger.error("Failed to refresh session", { error });
     } finally {
-      setProfileLoading(false);
+      setIsLoading(false);
     }
-  };
+  }, [fetchAndSetProfile]);
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     if (!user?.id) return;
     await fetchAndSetProfile(user.id);
-  };
+  }, [fetchAndSetProfile, user?.id]);
 
-  const upsertProfile = async (updates: UserProfile) => {
-    if (!user?.id) return;
-    try {
-      setProfileLoading(true);
-      const { error } = await updateUserProfile(user.id, updates);
-      if (error) {
-        logger.error("Failed to update profile", { error, userId: user.id });
-        return;
+  const upsertProfile = useCallback(
+    async (updates: UserProfile) => {
+      if (!user?.id) {
+        throw new Error("You must be signed in to update your profile.");
       }
-      logger.info("Profile updated", { userId: user.id });
-      await fetchAndSetProfile(user.id);
-    } catch (error) {
-      logger.error("Exception updating profile", { error, userId: user.id });
-    } finally {
-      setProfileLoading(false);
-    }
-  };
+      try {
+        setProfileLoading(true);
+        const { error } = await updateUserProfile(user.id, updates);
+        if (error) {
+          logger.error("Failed to update profile", { error, userId: user.id });
+          throw error;
+        }
+        logger.info("Profile updated", { userId: user.id });
+        await fetchAndSetProfile(user.id);
+      } catch (error) {
+        logger.error("Exception updating profile", { error, userId: user.id });
+        throw error;
+      } finally {
+        setProfileLoading(false);
+      }
+    },
+    [fetchAndSetProfile, user?.id],
+  );
 
-  const signOutUser = async () => {
+  const signOutUser = useCallback(async () => {
     await signOut();
     logger.info("User signed out");
     setUser(null);
     setSession(null);
     setProfile(null);
-  };
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -165,6 +234,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       profile,
       profileLoading,
       refreshSession,
+      refreshProfile,
+      upsertProfile,
       signOutUser,
     ],
   );

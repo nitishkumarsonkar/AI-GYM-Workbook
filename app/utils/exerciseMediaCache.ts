@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { Exercise } from '../types';
 import { logger } from '../../utils/logger';
@@ -65,6 +65,10 @@ export async function ensureExerciseMediaCached(exercise: Exercise): Promise<Cac
   await ensureCacheDirectory(mediaCacheDir);
 
   const localFileUri = `${mediaCacheDir}${exercise.supabase_gif_path}`;
+  const parentDir = localFileUri.slice(0, localFileUri.lastIndexOf('/') + 1);
+  if (parentDir && parentDir !== mediaCacheDir) {
+    await ensureCacheDirectory(parentDir);
+  }
 
   const fileInfo = await fs.getInfoAsync(localFileUri);
   if (fileInfo.exists && fileInfo.size && fileInfo.size > 0) {

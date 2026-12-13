@@ -10,6 +10,7 @@ export type Exercise = {
     target_muscle?: string | null;
     supabase_gif_path?: string | null;
     last_synced_at?: string | null;
+    exercisedb_id?: string | null;
 };
 
 export type GoalType =
@@ -24,6 +25,8 @@ export type FitnessLevel = 'beginner' | 'intermediate' | 'advanced';
 
 export type IntensityLevel = 'low' | 'moderate' | 'high';
 
+export type WeightUnit = 'kg' | 'lbs';
+
 export type WorkoutLog = {
     id: string;
     user_id: string;
@@ -31,6 +34,7 @@ export type WorkoutLog = {
     exercise_id: number;
     sets: number | null;
     reps: number | null;
+    sets_data?: PlannedSet[];
     intensity: IntensityLevel | null;
     created_at: string;
 };
@@ -63,6 +67,7 @@ export type PlannedSet = {
     set: number;
     weight: string;
     reps: string;
+    weight_unit?: WeightUnit;
 };
 
 export type DayExerciseSets = {
@@ -83,9 +88,11 @@ export function buildDefaultSets(setsText?: string): PlannedSet[] {
                 count = parsed;
             }
         }
-        const repsMatch = setsText.match(/(\d+(?:\s*-\s*\d+)?)\s*rep/i);
+        const repsMatch =
+            setsText.match(/(\d+)(?:\s*-\s*\d+)?\s*rep/i) ??
+            setsText.match(/\bx\s*(\d+)(?:\s*-\s*\d+)?\b/i);
         if (repsMatch) {
-            defaultReps = repsMatch[1].replace(/\s+/g, '');
+            defaultReps = repsMatch[1];
         }
     }
 
@@ -109,7 +116,11 @@ export const DEFAULT_DAY_PLAN: DayPlan = {
 export const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 
-export const DAY_FOCUS: { [key: string]: string } = {
+export type DayFocusMap = {
+    [dayName: string]: string;
+};
+
+export const DAY_FOCUS: DayFocusMap = {
     Monday: 'Chest & Triceps',
     Tuesday: 'Back & Biceps',
     Wednesday: 'Legs & Shoulders',
@@ -119,6 +130,34 @@ export const DAY_FOCUS: { [key: string]: string } = {
     Sunday: 'Rest Day',
 };
 
+export const DAY_FOCUS_PRESETS: string[] = [
+    'Chest & Triceps',
+    'Back & Biceps',
+    'Legs & Shoulders',
+    'Push',
+    'Pull',
+    'Legs',
+    'Upper Body',
+    'Lower Body',
+    'Full Body',
+    'Arms',
+    'Core & Abs',
+    'Cardio',
+    'Active Recovery',
+    'Rest Day',
+];
+
+export function isRestFocus(focus?: string): boolean {
+    return (focus ?? '').trim().toLowerCase().includes('rest');
+}
+
 export function getTodayName(): string {
     return DAYS_OF_WEEK[new Date().getDay()];
+}
+
+export function getLocalDateString(date: Date = new Date()): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 }

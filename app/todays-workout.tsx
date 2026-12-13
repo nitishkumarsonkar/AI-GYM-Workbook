@@ -1,295 +1,223 @@
-import React, { useRef, useEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
+  FlatList,
   TouchableOpacity,
-  Alert,
-  Modal,
-  TextInput,
-  Image,
-  Animated,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
-import { Link, Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useWorkout } from "../context/WorkoutContext";
-import { getTodayName, DAY_FOCUS, Exercise } from "./types";
-import { useAuth } from "../context/AuthContext";
-import { insertWorkoutLog } from "./services/workoutLogService";
-import { logger } from "../utils/logger";
-import { Colors, Radii, SharedStyles } from "../constants/theme";
-
-function ExerciseCardList({
-  exercise,
-  onLog,
-  index,
-  isLogged,
-}: {
-  exercise: Exercise;
-  onLog: (exercise: Exercise) => void;
-  index: number;
-  isLogged: boolean;
-}) {
-  const imageUrl = exercise.image_url || exercise.supabase_gif_path;
-  const badgeAnim = useRef(new Animated.Value(isLogged ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (isLogged) {
-      Animated.spring(badgeAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        friction: 5,
-        tension: 40,
-      }).start();
-    }
-  }, [isLogged]);
-
-  const indexStr = String(index + 1).padStart(2, "0");
-
-  return (
-    <View style={styles.cardContainer}>
-      <Link href={`/exercise/${exercise.id}`} asChild>
-        <TouchableOpacity style={styles.listCardPressable}>
-          {imageUrl ? (
-            <Image 
-              source={{ uri: imageUrl }} 
-              style={styles.cardImage} 
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={[styles.cardImage, styles.placeholderImage]}>
-               <Text style={styles.placeholderText}>No Image</Text>
-            </View>
-          )}
-          
-          <View style={styles.overlayFull} />
-          <View style={styles.overlayBottom} />
-
-          <View style={styles.badgeIndex}>
-            <Text style={styles.badgeIndexText}>{indexStr}</Text>
-          </View>
-
-          {isLogged ? (
-            <Animated.View style={[styles.badgeLogged, { transform: [{ scale: badgeAnim }] }]}>
-              <Text style={styles.badgeLoggedText}>✓ Logged</Text>
-            </Animated.View>
-          ) : (
-            <View style={styles.badgeCategory}>
-              <Text style={styles.badgeCategoryText}>Exercise</Text>
-            </View>
-          )}
-
-          <View style={styles.listCardOverlayTextContainer}>
-            <Text style={styles.listCardNameOverlay}>{exercise.name}</Text>
-          </View>
-        </TouchableOpacity>
-      </Link>
-
-      <TouchableOpacity
-        style={[styles.logButton, isLogged && styles.logButtonDisabled]}
-        onPress={() => !isLogged && onLog(exercise)}
-        activeOpacity={isLogged ? 1 : 0.7}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.logButtonText, isLogged && styles.logButtonTextDisabled]}>
-          {isLogged ? "Logged ✓" : "✓ Log Workout"}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
+import { getTodayName, isRestFocus, WeightUnit } from "./types";
+import { Colors, Radii, SharedStyles, Spacing } from "../constants/theme";
+import ExerciseSetTable from "../components/ExerciseSetTable";
+import LogWorkoutModal from "../components/LogWorkoutModal";
+import ConfirmModal from "../components/ConfirmModal";
+import StatusNoticeBanner from "../components/StatusNoticeBanner";
+import { useTodayWorkoutLogging } from "../hooks/useTodayWorkoutLogging";
 
 export default function TodaysWorkoutScreen() {
-  const { state, getExercisesByIds } = useWorkout();
-  const { user } = useAuth();
+  const router = useRouter();
+  const [weightUnits, setWeightUnits] = useState<Record<number, WeightUnit>>({});
+  const [isSwipingField, setIsSwipingField] = useState(false);
+  const {
+    state,
+    getExercisesByIds,
+    getExerciseSets,
+    updateExerciseSets,
+    getDayFocus,
+    isExerciseLoggedToday,
+    isExerciseLogDirty,
+    getLoggedWeightUnit,
+  } = useWorkout();
+
+  const getEffectiveWeightUnit = (exerciseId: number): WeightUnit =>
+    weightUnits[exerciseId] ?? getLoggedWeightUnit(exerciseId);
+
   const todayName = getTodayName();
+  const todayFocus = getDayFocus(todayName);
+  const isRest = isRestFocus(todayFocus);
   const todayExercises = getExercisesByIds(state.dayPlan[todayName] || []);
 
-  const [logModalOpen, setLogModalOpen] = React.useState(false);
-  const [logExercise, setLogExercise] = React.useState<Exercise | null>(null);
-  const [logSets, setLogSets] = React.useState<string>("3");
-  const [logReps, setLogReps] = React.useState<string>("10");
-  const [logIntensity, setLogIntensity] = React.useState<
-    "low" | "moderate" | "high"
-  >("moderate");
-  const [savingLog, setSavingLog] = React.useState(false);
-  const [loggedExercises, setLoggedExercises] = React.useState<Set<number>>(new Set());
+  const {
+    syncedLoggedCount,
+    pendingLogExercises,
+    logAllModalVisible,
+    loggingExerciseId,
+    savingAll,
+    removeTarget,
+    removingExercise,
+    statusNotice,
+    handleLogSingleExercise,
+    openLogAllModal,
+    closeLogAllModal,
+    handleConfirmLogAll,
+    requestRemoveExercise,
+    cancelRemoveExercise,
+    confirmRemoveExercise,
+  } = useTodayWorkoutLogging(todayName, todayExercises, weightUnits);
 
-  const handleLog = React.useCallback(
-    (exercise: Exercise) => {
-      if (!user?.id) {
-        Alert.alert("Please sign in", "Sign in to log workouts.");
-        return;
-      }
-
-      setLogExercise(exercise);
-      setLogModalOpen(true);
-      logger.info("Workout log modal opened", { exerciseId: exercise.id });
-    },
-    [user?.id],
-  );
-
-  const saveLog = React.useCallback(async () => {
-    if (!user?.id || !logExercise) return;
-    setSavingLog(true);
-    try {
-      const performedAt = new Date().toISOString().slice(0, 10);
-
-      const sets = logSets ? Number(logSets.replace(/[^0-9]/g, "")) : null;
-      const reps = logReps ? Number(logReps.replace(/[^0-9]/g, "")) : null;
-
-      const ok = await insertWorkoutLog({
-        userId: user.id,
-        exerciseId: logExercise.id,
-        performedAt,
-        sets: Number.isFinite(sets as number) ? (sets as number) : null,
-        reps: Number.isFinite(reps as number) ? (reps as number) : null,
-        intensity: logIntensity,
-      });
-
-      if (!ok) {
-        Alert.alert("Failed", "Could not save log.");
-        return;
-      }
-
-      setLoggedExercises(prev => new Set([...prev, logExercise.id]));
-      setLogModalOpen(false);
-      setLogExercise(null);
-      Alert.alert("Saved", "Workout logged.");
-    } finally {
-      setSavingLog(false);
-    }
-  }, [user?.id, logExercise, logSets, logReps, logIntensity]);
+  const allLogged =
+    todayExercises.length > 0 && pendingLogExercises.length === 0;
+  const hasAnyLogged = syncedLoggedCount > 0;
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+    >
       <Stack.Screen options={{ title: "Today's Workout" }} />
 
-      <View style={styles.content}>
-        <View style={styles.todayBanner}>
-          <View style={styles.todayBannerRow}>
-            <View>
-              <Text style={styles.todayDay}>{todayName}</Text>
-              <Text style={styles.todayFocus}>
-                {DAY_FOCUS[todayName] || "Workout"}
-              </Text>
-            </View>
-            <View style={styles.todayPill}>
-              <Text style={styles.todayPillText}>{todayExercises.length} exercises</Text>
-            </View>
-          </View>
-        </View>
-
-        {todayExercises.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>🧘</Text>
-            <Text style={styles.emptyTitle}>Rest Day</Text>
-            <Text style={styles.emptyText}>No exercises scheduled today</Text>
-          </View>
-        ) : (
+      <FlatList
+        data={todayExercises}
+        keyExtractor={(item) => item.id.toString()}
+        scrollEnabled={!isSwipingField}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
           <View>
-            {todayExercises.map((ex, idx) => (
-              <ExerciseCardList
-                key={ex.id}
-                exercise={ex}
-                onLog={handleLog}
-                index={idx}
-                isLogged={loggedExercises.has(ex.id)}
-              />
-            ))}
-          </View>
-        )}
-      </View>
-
-      <Modal
-        visible={logModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setLogModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.dragHandle} />
-            <Text style={styles.modalTitle}>Log workout</Text>
-            <Text style={styles.modalSubtitle}>{logExercise?.name}</Text>
-
-            <View style={styles.modalRow}>
-              <View style={styles.modalField}>
-                <Text style={styles.modalLabel}>Sets</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={logSets}
-                  onChangeText={setLogSets}
-                  keyboardType="numeric"
-                  placeholder="3"
-                />
-              </View>
-              <View style={styles.modalField}>
-                <Text style={styles.modalLabel}>Reps</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={logReps}
-                  onChangeText={setLogReps}
-                  keyboardType="numeric"
-                  placeholder="10"
-                />
+            <View style={styles.todayBanner}>
+              <View style={styles.todayBannerRow}>
+                <View style={styles.todayBannerLeft}>
+                  <Text style={styles.todayDay}>{todayName}</Text>
+                  <Text style={styles.todayFocus}>
+                    {todayFocus}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.todayPill,
+                    allLogged && styles.todayPillComplete,
+                  ]}
+                >
+                  <Text style={styles.todayPillText}>
+                    {todayExercises.length === 0
+                      ? isRest
+                        ? "Rest Day"
+                        : "0 exercises"
+                      : `${syncedLoggedCount}/${todayExercises.length} logged`}
+                  </Text>
+                </View>
               </View>
             </View>
 
-            <Text style={styles.modalLabel}>Intensity</Text>
-            <View style={styles.intensityRow}>
-              {(
-                [
-                  { key: "low", label: "Low" },
-                  { key: "moderate", label: "Moderate" },
-                  { key: "high", label: "High" },
-                ] as const
-              ).map((opt) => {
-                const active = logIntensity === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
+            <StatusNoticeBanner notice={statusNotice} />
+
+            {todayExercises.length > 0 ? (
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.logAllButton,
+                    styles.logAllFlex,
+                    allLogged && styles.logAllButtonDone,
+                  ]}
+                  onPress={openLogAllModal}
+                  disabled={allLogged}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                >
+                  <Text
                     style={[
-                      styles.intensityChip,
-                      active && styles.intensityChipActive,
+                      styles.logAllButtonText,
+                      allLogged && styles.logAllButtonTextDone,
                     ]}
-                    onPress={() => setLogIntensity(opt.key)}
                   >
-                    <Text
-                      style={[
-                         styles.intensityChipText,
-                        active && styles.intensityChipTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={styles.modalCancel}
-                onPress={() => setLogModalOpen(false)}
-                disabled={savingLog}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSave}
-                onPress={saveLog}
-                disabled={savingLog}
-              >
-                <Text style={styles.modalSaveText}>
-                  {savingLog ? "Saving…" : "Save"}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                    {allLogged
+                      ? "All Exercises Logged ✓"
+                      : hasAnyLogged
+                        ? `↻ Log / Update All (${pendingLogExercises.length} pending)`
+                        : `✓ Log All (${pendingLogExercises.length} remaining)`}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.addExerciseBtn}
+                  onPress={() => router.push(`/day/add-exercise?day=${encodeURIComponent(todayName)}`)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.addExerciseBtnText}>+ Add</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
-        </View>
-      </Modal>
-    </ScrollView>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyEmoji}>{isRest ? "🧘" : "💪"}</Text>
+            <Text style={styles.emptyTitle}>
+              {isRest ? "Rest Day" : todayFocus}
+            </Text>
+            <Text style={styles.emptyText}>No exercises scheduled today</Text>
+            <TouchableOpacity
+              style={styles.planButton}
+              onPress={() => router.push(`/day/${todayName}`)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.planButtonText}>Plan {todayName}</Text>
+            </TouchableOpacity>
+          </View>
+        }
+        renderItem={({ item, index }) => {
+          const unit = getEffectiveWeightUnit(item.id);
+          return (
+            <ExerciseSetTable
+              exercise={item}
+              index={index}
+              sets={getExerciseSets(todayName, item.id)}
+              weightUnit={unit}
+              onChangeSets={(nextSets) =>
+                updateExerciseSets(todayName, item.id, nextSets)
+              }
+              onWeightUnitChange={(nextUnit) =>
+                setWeightUnits((previous) => ({
+                  ...previous,
+                  [item.id]: nextUnit,
+                }))
+              }
+              onRemoveExercise={requestRemoveExercise}
+              onSwipeActiveChange={setIsSwipingField}
+              showLogButton
+              isLogged={isExerciseLoggedToday(item.id)}
+              needsUpdate={isExerciseLogDirty(todayName, item.id, unit)}
+              logging={loggingExerciseId === item.id}
+              onPressLog={handleLogSingleExercise}
+            />
+          );
+        }}
+      />
+
+      <LogWorkoutModal
+        visible={logAllModalVisible}
+        exercises={pendingLogExercises}
+        dayName={todayName}
+        getExerciseSets={getExerciseSets}
+        getWeightUnit={getEffectiveWeightUnit}
+        onClose={closeLogAllModal}
+        onConfirm={handleConfirmLogAll}
+        saving={savingAll}
+      />
+
+      <ConfirmModal
+        visible={removeTarget !== null}
+        title="Remove Exercise"
+        message={
+          removeTarget
+            ? isExerciseLoggedToday(removeTarget.id)
+              ? `Remove "${removeTarget.name}" from ${todayName}? Today's logged history for this exercise will also be removed.`
+              : `Remove "${removeTarget.name}" from ${todayName}?`
+            : ""
+        }
+        confirmLabel="Remove"
+        destructive
+        loading={removingExercise}
+        onCancel={cancelRemoveExercise}
+        onConfirm={confirmRemoveExercise}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
@@ -298,23 +226,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.canvas,
   },
-  content: {
-    paddingBottom: 112,
+  listContent: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Spacing.bottomClearance,
   },
   todayBanner: {
-    height: 110,
+    minHeight: 104,
     backgroundColor: Colors.navy,
     borderRadius: Radii.card,
     padding: 20,
-    marginHorizontal: 20,
-    marginTop: 12,
-    marginBottom: 20,
+    marginBottom: 14,
     justifyContent: "center",
   },
   todayBannerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
+    gap: 12,
+  },
+  todayBannerLeft: {
+    flex: 1,
   },
   todayDay: {
     color: Colors.white,
@@ -330,17 +262,70 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cobalt,
     borderRadius: Radii.full,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 6,
+  },
+  todayPillComplete: {
+    backgroundColor: Colors.success,
   },
   todayPillText: {
     color: Colors.white,
     fontSize: 12,
     fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 18,
+  },
+  logAllFlex: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  addExerciseBtn: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: Radii.tile,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addExerciseBtnText: {
+    color: Colors.cobalt,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  logAllButton: {
+    minHeight: 48,
+    backgroundColor: Colors.cobalt,
+    borderRadius: Radii.tile,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+    paddingHorizontal: 16,
+    ...SharedStyles.ctaShadow,
+  },
+  logAllButtonDone: {
+    backgroundColor: Colors.successTint,
+    borderWidth: 1,
+    borderColor: "rgba(22, 163, 74, 0.25)",
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  logAllButtonText: {
+    color: Colors.white,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  logAllButtonTextDone: {
+    color: Colors.success,
   },
   emptyCard: {
     ...SharedStyles.surfaceCard,
-    padding: 40,
-    marginHorizontal: 20,
+    padding: 36,
     alignItems: "center",
   },
   emptyEmoji: {
@@ -357,231 +342,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.slate,
   },
-  cardContainer: {
-    ...SharedStyles.surfaceCard,
-    marginBottom: 18,
-    marginHorizontal: 20,
-    overflow: 'hidden',
-  },
-  listCardPressable: {
-    height: 240,
-    position: 'relative',
-  },
-  cardImage: {
-    width: '100%',
-    height: '100%',
-    position: 'absolute',
-  },
-  placeholderImage: {
-    backgroundColor: Colors.tintSubtle,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  placeholderText: {
-    color: Colors.slate,
-    fontSize: 16,
-  },
-  overlayFull: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(37,56,91,0.12)',
-  },
-  overlayBottom: {
-    position: 'absolute',
-    left: 0, right: 0, bottom: 0,
-    height: 70,
-    backgroundColor: 'rgba(37,56,91,0.78)',
-  },
-  badgeIndex: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: 'rgba(37,56,91,0.72)',
-    borderRadius: Radii.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  badgeIndexText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  badgeCategory: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: Radii.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  badgeCategoryText: {
-    color: Colors.white,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  badgeLogged: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    backgroundColor: Colors.success,
-    borderRadius: Radii.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  badgeLoggedText: {
-    color: Colors.white,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  listCardOverlayTextContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+  planButton: {
+    marginTop: 18,
+    backgroundColor: Colors.cobalt,
+    paddingHorizontal: 20,
     paddingVertical: 12,
-    paddingHorizontal: 16,
+    borderRadius: Radii.tile,
   },
-  listCardNameOverlay: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.white,
-    textTransform: 'capitalize',
-  },
-  logButton: {
-    height: 52,
-    backgroundColor: Colors.cobalt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logButtonDisabled: {
-    backgroundColor: Colors.tintSubtle,
-  },
-  logButtonText: {
+  planButtonText: {
     color: Colors.white,
     fontWeight: "700",
-    fontSize: 16,
-  },
-  logButtonTextDisabled: {
-    color: Colors.slate,
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(37,56,91,0.45)",
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    backgroundColor: Colors.surface,
-    padding: 20,
-    paddingTop: 12,
-    borderTopLeftRadius: Radii.card,
-    borderTopRightRadius: Radii.card,
-  },
-  dragHandle: {
-    width: 36,
-    height: 4,
-    backgroundColor: Colors.borderStrong,
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: Colors.navy,
-  },
-  modalSubtitle: {
-    marginTop: 4,
-    fontSize: 17,
-    fontWeight: "700",
-    color: Colors.cobalt,
-    marginBottom: 14,
-  },
-  modalRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  modalField: {
-    flex: 1,
-  },
-  modalLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.slate,
-    marginBottom: 6,
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    borderRadius: Radii.tile,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-    fontWeight: "700",
-    fontSize: 17,
-    color: Colors.navy,
-    height: 50,
-    backgroundColor: Colors.surface,
-  },
-  intensityRow: {
-    flexDirection: "row",
-    gap: 8,
-    flexWrap: "wrap",
-    marginBottom: 12,
-  },
-  intensityChip: {
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    borderRadius: Radii.tile,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    backgroundColor: Colors.surface,
-  },
-  intensityChipActive: {
-    backgroundColor: Colors.cobaltTint,
-    borderColor: Colors.highlightBorder,
-  },
-  intensityChipText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.slate,
-  },
-  intensityChipTextActive: {
-    color: Colors.cobalt,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 6,
-  },
-  modalCancel: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    height: 50,
-    borderRadius: Radii.tile,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.surface,
-  },
-  modalCancelText: {
-    fontWeight: "700",
-    color: Colors.navy,
-  },
-  modalSave: {
-    flex: 1,
-    backgroundColor: Colors.cobalt,
-    height: 50,
-    borderRadius: Radii.tile,
-    alignItems: "center",
-    justifyContent: "center",
-    ...SharedStyles.ctaShadow,
-  },
-  modalSaveText: {
-    fontWeight: "700",
-    color: Colors.white,
+    fontSize: 14,
   },
 });

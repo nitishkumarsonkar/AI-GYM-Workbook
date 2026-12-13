@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "gym-app",
+    "name": "GymBook AI",
     "slug": "gym-app",
+    "scheme": "gymbookai",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -16,10 +17,11 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.nitishsonkar.gymapp",
+      "package": "com.nitish.gymbookai",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#121417"
       },
       "edgeToEdgeEnabled": true
     },
@@ -29,6 +31,13 @@
     "plugins": [
       "expo-router"
     ],
-    "sdkVersion": "54.0.0"
+    "sdkVersion": "54.0.0",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "56e7fef9-1031-421b-97c6-1cba740d7ff1"
+      }
+    },
+    "owner": "nitish.sonkar"
   }
 }

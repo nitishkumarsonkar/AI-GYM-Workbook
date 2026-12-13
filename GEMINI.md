@@ -11,6 +11,13 @@ An AI-powered mobile gym application built with **React Native (Expo SDK 54)** a
 - **User profile management** — capture and edit user details (age, gender, bio, goals).
 - **ExerciseDB API integration** — fetch exercise data with GIFs/animation steps (planned).
 
+## Future Scope
+
+- **AWS backend migration** — replace Supabase with AWS services for authentication, database storage, and serverless functions.
+- **MCP server** — build an MCP (Model Context Protocol) server to expose workout, exercise, and user-log capabilities to AI tools and agents.
+- **Community forum page** — add a Reddit-style community page where users can post, comment, and discuss workouts with each other.
+- **Daily workout tips & tricks** — surface daily workout tips and tricks, personalised based on user goals and workout history.
+
 ## Tech Stack
 
 - **Framework:** React Native (Expo ~54) with Expo Router (file-based routing)

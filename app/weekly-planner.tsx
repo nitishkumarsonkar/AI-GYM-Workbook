@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,9 +8,11 @@ import {
   Platform,
 } from "react-native";
 import { Stack, useRouter } from "expo-router";
+import { FontAwesome6 } from "@expo/vector-icons";
 import { useWorkout } from "../context/WorkoutContext";
-import { DAY_FOCUS } from "./types";
+import { isRestFocus } from "./types";
 import { Colors, Radii, SharedStyles } from "../constants/theme";
+import DayFocusPickerModal from "../components/DayFocusPickerModal";
 
 const DAYS_ORDER = [
   "Monday",
@@ -24,7 +26,14 @@ const DAYS_ORDER = [
 
 export default function WeeklyPlannerScreen() {
   const router = useRouter();
-  const { state, getExercisesByIds } = useWorkout();
+  const {
+    state,
+    getExercisesByIds,
+    isExerciseLoggedToday,
+    getDayFocus,
+    updateDayFocus,
+  } = useWorkout();
+  const [editingDay, setEditingDay] = useState<string | null>(null);
   const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
 
   const weeklyStats = useMemo(() => {
@@ -71,9 +80,16 @@ export default function WeeklyPlannerScreen() {
         {DAYS_ORDER.map((day) => {
           const exercises = getExercisesByIds(state.dayPlan[day] || []);
           const isToday = day === todayName;
-          const isRest = exercises.length === 0;
+          const focus = getDayFocus(day);
+          const isRest = exercises.length === 0 && isRestFocus(focus);
 
           if (isToday) {
+            const loggedTodayCount = exercises.filter((ex) =>
+              isExerciseLoggedToday(ex.id),
+            ).length;
+            const allLogged =
+              exercises.length > 0 && loggedTodayCount === exercises.length;
+
             return (
               <TouchableOpacity
                 key={day}
@@ -83,15 +99,47 @@ export default function WeeklyPlannerScreen() {
               >
                 <View style={styles.todayCardContentRow}>
                   <View style={styles.todayCardLeft}>
-                    <View style={styles.todayBadge}>
-                      <Text style={styles.todayBadgeText}>TODAY</Text>
+                    <View style={styles.todayBadgeRow}>
+                      <View style={styles.todayBadge}>
+                        <Text style={styles.todayBadgeText}>TODAY</Text>
+                      </View>
+                      {exercises.length > 0 ? (
+                        <View
+                          style={[
+                            styles.todayLoggedPill,
+                            allLogged && styles.todayLoggedPillComplete,
+                          ]}
+                        >
+                          <Text style={styles.todayLoggedPillText}>
+                            {allLogged
+                              ? "All logged ✓"
+                              : `${loggedTodayCount}/${exercises.length} logged`}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text style={styles.todayDayName}>{day}</Text>
-                    <Text style={styles.todayFocusText}>
-                      {DAY_FOCUS[day] || "Recovery"}
-                    </Text>
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        setEditingDay(day);
+                      }}
+                      style={styles.todayFocusPill}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Change ${day} focus, currently ${focus}`}
+                    >
+                      <Text style={styles.todayFocusText}>{focus}</Text>
+                      <FontAwesome6
+                        name="pen"
+                        size={10}
+                        color="rgba(255,255,255,0.78)"
+                      />
+                    </TouchableOpacity>
                     <View style={{ flex: 1 }} />
-                    <Text style={styles.todayStartText}>START TODAY →</Text>
+                    <Text style={styles.todayStartText}>
+                      {allLogged ? "VIEW / LOGGED ✓ →" : "OPEN & LOG TODAY →"}
+                    </Text>
                   </View>
                   <View style={styles.todayCardRight}>
                     <Text style={styles.todayCountNum}>{exercises.length}</Text>
@@ -118,9 +166,19 @@ export default function WeeklyPlannerScreen() {
                     <View style={[styles.statusDot, isRest ? styles.dotRest : styles.dotActive]} />
                     <Text style={styles.dayName}>{day}</Text>
                   </View>
-                  <Text style={styles.focusText}>
-                    {DAY_FOCUS[day] || "Recovery"}
-                  </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      setEditingDay(day);
+                    }}
+                    style={styles.focusBadge}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Change ${day} focus, currently ${focus}`}
+                  >
+                    <Text style={styles.focusText}>{focus}</Text>
+                    <FontAwesome6 name="pen" size={10} color={Colors.slate} />
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.cardFooter}>
@@ -134,7 +192,7 @@ export default function WeeklyPlannerScreen() {
                   </View>
                   <View style={styles.actionButton}>
                     <Text style={styles.actionText}>
-                      {isRest ? "View" : "Start"}
+                      {isRest ? "View" : exercises.length === 0 ? "Plan" : "Start"}
                     </Text>
                     <Text style={styles.arrow}>→</Text>
                   </View>
@@ -145,6 +203,18 @@ export default function WeeklyPlannerScreen() {
         })}
       </View>
       <View style={styles.bottomSpacer} />
+
+      <DayFocusPickerModal
+        visible={editingDay !== null}
+        dayName={editingDay ?? "Monday"}
+        currentFocus={editingDay ? getDayFocus(editingDay) : ""}
+        onClose={() => setEditingDay(null)}
+        onSelectFocus={(nextFocus) => {
+          if (editingDay) {
+            updateDayFocus(editingDay, nextFocus);
+          }
+        }}
+      />
     </ScrollView>
   );
 }
@@ -221,13 +291,18 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "flex-start",
   },
+  todayBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  },
   todayBadge: {
     alignSelf: "flex-start",
     backgroundColor: Colors.cobalt,
     borderRadius: Radii.full,
     paddingHorizontal: 10,
     paddingVertical: 3,
-    marginBottom: 6,
   },
   todayBadgeText: {
     color: Colors.white,
@@ -235,15 +310,41 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.8,
   },
+  todayLoggedPill: {
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: Radii.full,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  todayLoggedPillComplete: {
+    backgroundColor: Colors.success,
+  },
+  todayLoggedPillText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
   todayDayName: {
     color: Colors.white,
     fontSize: 26,
     fontWeight: "700",
   },
+  todayFocusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    marginTop: 6,
+  },
   todayFocusText: {
-    color: "rgba(255,255,255,0.72)",
+    color: "rgba(255,255,255,0.86)",
     fontSize: 13,
-    marginTop: 4,
+    fontWeight: "600",
   },
   todayStartText: {
     color: Colors.periwinkle,
@@ -311,15 +412,19 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: Colors.navy,
   },
+  focusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.tintSubtle,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radii.pill,
+  },
   focusText: {
     fontSize: 12,
     color: Colors.slate,
     fontWeight: "600",
-    backgroundColor: Colors.tintSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-    overflow: "hidden",
   },
   cardFooter: {
     flexDirection: "row",

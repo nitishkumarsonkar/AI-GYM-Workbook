@@ -2,7 +2,13 @@ import { supabase } from '../../lib/supabase';
 import { logger } from '../../utils/logger';
 import { Exercise } from '../types';
 import { getSessionUser } from './authService';
-import { ExerciseDbExercise, fetchExerciseById } from './exerciseDbService';
+import {
+  ExerciseDbError,
+  ExerciseDbExercise,
+  syncHydrateExercisesBatchServer,
+  syncResolveExerciseServer,
+  syncSearchExercisesServer,
+} from './exerciseDbService';
 
 export type ResolveExerciseResult =
   | {
@@ -18,60 +24,161 @@ export type ResolveExerciseResult =
       message: string;
     };
 
+export type SearchAndCacheResult = {
+  exercises: Exercise[];
+  uncachedResults: ExerciseDbExercise[];
+  newlyCachedCount: number;
+  hasMoreRemote: boolean;
+  source: 'exercisedb_cached' | 'cache_only' | 'exercisedb_unauthenticated';
+  warning?: string;
+};
+
 function normalizeText(value?: string | null): string {
   return (value ?? '').trim().toLowerCase();
 }
 
-function deriveCategory(exercise: ExerciseDbExercise): Exercise['category'] {
-  const explicitCategory = normalizeText(exercise.category);
-  if (explicitCategory.includes('cardio') || explicitCategory.includes('cardiovascular')) {
-    return 'cardio';
-  }
-  if (explicitCategory.includes('gym') || explicitCategory.includes('strength') || explicitCategory.includes('resistance')) {
-    return 'gym';
+async function queryCachedExercisesByQuery(query: string): Promise<Exercise[]> {
+  const sanitizedQuery = query.replace(/[,()*%\\]/g, ' ').trim();
+  if (!sanitizedQuery) {
+    return [];
   }
 
-  const corpus = [exercise.bodyPart, exercise.target, exercise.equipment, exercise.name]
-    .map((value) => normalizeText(value))
-    .join(' ');
+  const { data, error } = await supabase
+    .from('exercises')
+    .select('*')
+    .or(`name.ilike.%${sanitizedQuery}%,target_muscle.ilike.%${sanitizedQuery}%`)
+    .order('id', { ascending: true })
+    .limit(50);
 
-  const cardioHints = ['cardio', 'cardiovascular', 'aerobic', 'conditioning', 'endurance'];
-  return cardioHints.some((hint) => corpus.includes(hint)) ? 'cardio' : 'gym';
-}
+  if (error) {
+    logger.warn('Failed querying cached exercises by query, trying name-only ilike', {
+      error,
+      query: sanitizedQuery,
+    });
+    const fallback = await supabase
+      .from('exercises')
+      .select('*')
+      .ilike('name', `%${sanitizedQuery}%`)
+      .order('id', { ascending: true })
+      .limit(50);
 
-function deriveTags(exercise: ExerciseDbExercise): string[] {
-  const rawTags = [exercise.target, exercise.bodyPart, exercise.equipment]
-    .map((value) => normalizeText(value))
-    .filter((value) => value.length > 0);
+    if (fallback.error) {
+      logger.error('Failed fallback cached exercises query', { error: fallback.error, query });
+      return [];
+    }
 
-  const unique = Array.from(new Set(rawTags));
-  return unique.length > 0 ? unique : ['general'];
-}
-
-function deriveSteps(exercise: ExerciseDbExercise): string[] {
-  if (exercise.instructions.length > 0) {
-    return exercise.instructions;
+    return (fallback.data as Exercise[] | null) ?? [];
   }
 
-  return ['No instructions available yet.'];
+  return (data as Exercise[] | null) ?? [];
 }
 
-function buildInsertPayload(exercise: ExerciseDbExercise): Omit<Exercise, 'id'> {
-  const category = deriveCategory(exercise);
-  const steps = deriveSteps(exercise);
+export async function hydrateExercisesMedia(
+  exercises: Exercise[],
+  options: { limit?: number } = {},
+): Promise<Exercise[]> {
+  const limit = options.limit ?? 10;
+  const targets = exercises
+    .filter((ex) => !ex.image_url && !ex.supabase_gif_path)
+    .slice(0, limit);
 
-  return {
-    name: exercise.name,
-    category,
-    tags: deriveTags(exercise),
-    sets: category === 'cardio' ? '20-30 minutes' : '3x10',
-    steps,
-    instructions: steps,
-    target_muscle: exercise.target ?? null,
-    image_url: exercise.gifUrl ?? exercise.imageUrl ?? undefined,
-    supabase_gif_path: null,
-    last_synced_at: new Date().toISOString(),
-  };
+  if (targets.length === 0) {
+    return [];
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return [];
+  }
+
+  try {
+    const result = await syncHydrateExercisesBatchServer(targets.map((ex) => ex.id));
+    return Array.isArray(result.exercises) ? result.exercises : [];
+  } catch (error) {
+    logger.warn('Failed to hydrate exercises media via server', { error });
+    return [];
+  }
+}
+
+export async function searchAndCacheExercises(
+  query: string,
+  options: { offset?: number; limit?: number } = {},
+): Promise<SearchAndCacheResult> {
+  const normalizedQuery = normalizeText(query);
+  const offset = options.offset ?? 0;
+  const limit = options.limit ?? 10;
+
+  if (!normalizedQuery) {
+    return {
+      exercises: [],
+      uncachedResults: [],
+      newlyCachedCount: 0,
+      hasMoreRemote: false,
+      source: 'cache_only',
+    };
+  }
+
+  const cachedMatches =
+    offset === 0 ? await queryCachedExercisesByQuery(normalizedQuery) : [];
+
+  const user = await getSessionUser();
+  if (!user) {
+    return {
+      exercises: cachedMatches,
+      uncachedResults: [],
+      newlyCachedCount: 0,
+      hasMoreRemote: false,
+      source: 'exercisedb_unauthenticated',
+      warning: 'Sign in to search ExerciseDB.',
+    };
+  }
+
+  try {
+    const remote = await syncSearchExercisesServer({
+      query: normalizedQuery,
+      limit,
+      offset,
+    });
+
+    const mergedById = new Map<number, Exercise>();
+    for (const ex of remote.exercises ?? []) {
+      mergedById.set(ex.id, ex);
+    }
+    if (offset === 0) {
+      for (const cached of cachedMatches) {
+        if (!mergedById.has(cached.id)) {
+          mergedById.set(cached.id, cached);
+        }
+      }
+    }
+
+    return {
+      exercises: Array.from(mergedById.values()),
+      uncachedResults: [],
+      newlyCachedCount: remote.newlyCachedCount ?? 0,
+      hasMoreRemote: Boolean(remote.hasMoreRemote),
+      source: 'exercisedb_cached',
+    };
+  } catch (error) {
+    const warning =
+      error instanceof ExerciseDbError
+        ? error.message
+        : 'ExerciseDB search failed. Showing locally cached exercises.';
+    logger.warn('Server ExerciseDB search failed, falling back to cached matches', {
+      query: normalizedQuery,
+      offset,
+      error,
+      cachedCount: cachedMatches.length,
+    });
+    return {
+      exercises: cachedMatches,
+      uncachedResults: [],
+      newlyCachedCount: 0,
+      hasMoreRemote: false,
+      source: 'cache_only',
+      warning,
+    };
+  }
 }
 
 async function findExerciseInSupabaseByName(name: string): Promise<Exercise | null> {
@@ -79,17 +186,20 @@ async function findExerciseInSupabaseByName(name: string): Promise<Exercise | nu
     .from('exercises')
     .select('*')
     .ilike('name', name)
-    .maybeSingle();
+    .order('id', { ascending: true })
+    .limit(1);
 
   if (error) {
     logger.error('Failed to find exercise in Supabase by name', { error, name });
     return null;
   }
 
-  return (data as Exercise | null) ?? null;
+  return (data?.[0] as Exercise | undefined) ?? null;
 }
 
-export async function resolveExerciseForLibraryOpen(searchResult: ExerciseDbExercise): Promise<ResolveExerciseResult> {
+export async function resolveExerciseForLibraryOpen(
+  searchResult: ExerciseDbExercise,
+): Promise<ResolveExerciseResult> {
   try {
     const existing = await findExerciseInSupabaseByName(searchResult.name);
     if (existing) {
@@ -101,39 +211,19 @@ export async function resolveExerciseForLibraryOpen(searchResult: ExerciseDbExer
       return { status: 'auth_required' };
     }
 
-    const fullDetail = await fetchExerciseById(searchResult.id);
-    const source = fullDetail ?? searchResult;
-    const payload = buildInsertPayload(source);
-
-    const { data, error } = await supabase
-      .from('exercises')
-      .insert(payload)
-      .select('*')
-      .single();
-
-    if (error || !data) {
-      logger.error('Failed to insert missing exercise into Supabase', {
-        error,
-        name: searchResult.name,
-        id: searchResult.id,
-      });
-
-      const errorCode = (error as { code?: string } | null)?.code;
-      if (errorCode === '23505') {
-        return {
-          status: 'error',
-          message:
-            'Database ID sequence is out of sync. Please apply latest Supabase migrations and try again.',
-        };
-      }
-
+    const resolved = await syncResolveExerciseServer(searchResult.id);
+    if (!resolved.exercise) {
       return {
         status: 'error',
         message: 'Could not save this exercise right now. Please try again.',
       };
     }
 
-    return { status: 'ok', exercise: data as Exercise, wasInserted: true };
+    return {
+      status: 'ok',
+      exercise: resolved.exercise,
+      wasInserted: Boolean(resolved.wasInserted),
+    };
   } catch (error) {
     logger.error('Unexpected error resolving search exercise', { error, searchResult });
     return {

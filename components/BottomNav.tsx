@@ -6,9 +6,9 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 
 const tabs = [
-  { label: 'Today', href: '/' as const, icon: 'dumbbell' },
-  { label: 'Planner', href: '/weekly-planner' as const, icon: 'calendar-days' },
-  { label: 'Account', href: '/profile' as const, icon: 'user' },
+  { label: 'Home', href: '/' as const, icon: 'dumbbell', matchPrefixes: [] as string[] },
+  { label: 'Planner', href: '/weekly-planner' as const, icon: 'calendar-days', matchPrefixes: ['/weekly-planner', '/day'] },
+  { label: 'Account', href: '/profile' as const, icon: 'user', matchPrefixes: ['/profile'] },
 ];
 
 export default function BottomNav() {
@@ -17,7 +17,9 @@ export default function BottomNav() {
   const insets = useSafeAreaInsets();
 
   const currentIndex = tabs.findIndex(
-    (tab) => pathname === tab.href || (tab.href !== '/' && pathname.startsWith(tab.href)),
+    (tab) =>
+      pathname === tab.href ||
+      tab.matchPrefixes.some((prefix) => pathname.startsWith(prefix)),
   );
   const activeIndex = currentIndex === -1 ? 0 : currentIndex;
   const safeBottom = insets.bottom || Platform.select({ ios: 20, default: 10 });

@@ -1,6 +1,7 @@
 import {
   Exercise,
   FitnessLevel,
+  getLocalDateString,
   GoalType,
   IntensityLevel,
   WorkoutLog,
@@ -119,7 +120,7 @@ function buildSummary(params: {
     // 48h load
     if (daysAgo <= 2) {
       const w = intensityWeight(log.intensity);
-      const base = ex.category === "gym" ? (log.sets ?? 0) : 1;
+      const base = ex.category === "gym" ? (log.sets && log.sets > 0 ? log.sets : 1) : 1;
       const load = base * w;
       for (const m of exerciseMuscles(ex)) {
         muscleLoadLast48h.set(m, (muscleLoadLast48h.get(m) ?? 0) + load);
@@ -256,7 +257,7 @@ export function recommendToday(params: {
   count?: number;
 }): TodayRecommendation[] {
   const { goal, fitnessLevel, logsLast7d, exercises, today, count = 6 } = params;
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = getLocalDateString(today);
 
   const exercisesById = new Map(exercises.map((e) => [e.id, e] as const));
   const summary = buildSummary({ logs: logsLast7d, exercisesById, today: todayStr });

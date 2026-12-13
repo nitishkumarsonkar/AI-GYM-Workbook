@@ -1,7 +1,7 @@
 // Polyfill: Patch CSSStyleDeclaration for react-native-web + react-dom 19 compatibility
 // react-native-web passes numeric-indexed style properties that react-dom 19 rejects.
 // This polyfill makes CSSStyleDeclaration.prototype silently accept numeric index sets.
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const origDefineProperty = Object.defineProperty;
 
     // Patch CSSStyleDeclaration to allow numeric-indexed property sets
